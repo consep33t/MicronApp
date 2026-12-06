@@ -777,15 +777,30 @@ async def test_v270_serial_macros_i2c_remapper_and_kb_components(tmp_path: pathl
         assert "0x41" in ina226_alloc["available_i2c_addresses"]
 
         # Default 0x40 + 0x40 -> I2C_ADDRESS_CONFLICT hazard
+        c_ina219 = {
+            "pin": "GPIO21",
+            "component_id": "ina219",
+            "signal_voltage_v": 3.3,
+            "i2c_address": "0x40",
+        }
+        c_ina226_dup = {
+            "pin": "GPIO21",
+            "component_id": "ina226",
+            "signal_voltage_v": 3.3,
+            "i2c_address": "0x40",
+        }
+        c_ina226_ok = {
+            "pin": "GPIO21",
+            "component_id": "ina226",
+            "signal_voltage_v": 3.3,
+            "i2c_address": "0x41",
+        }
         conflict = (
             await client.post(
                 "/api/wiring/validate",
                 json={
                     "board_id": "esp32-devkit-v1",
-                    "connections": [
-                        {"pin": "GPIO21", "component_id": "ina219", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
-                        {"pin": "GPIO21", "component_id": "ina226", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
-                    ],
+                    "connections": [c_ina219, c_ina226_dup],
                 },
                 headers=headers,
             )
@@ -799,10 +814,7 @@ async def test_v270_serial_macros_i2c_remapper_and_kb_components(tmp_path: pathl
                 "/api/wiring/validate",
                 json={
                     "board_id": "esp32-devkit-v1",
-                    "connections": [
-                        {"pin": "GPIO21", "component_id": "ina219", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
-                        {"pin": "GPIO21", "component_id": "ina226", "signal_voltage_v": 3.3, "i2c_address": "0x41"},
-                    ],
+                    "connections": [c_ina219, c_ina226_ok],
                 },
                 headers=headers,
             )
