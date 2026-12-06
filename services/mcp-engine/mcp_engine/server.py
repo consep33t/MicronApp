@@ -29,7 +29,14 @@ from mcp_engine.config import (
     resolve_sandboxed_path,
 )
 from mcp_engine.context_manager import LocalContextManager
-from mcp_engine.dev_tools import decode_esp_crash, generate_wiring_sketch
+from mcp_engine.dev_tools import (
+    PARTITION_PRESET_CSVS,
+    analyze_firmware_memory,
+    decode_esp_crash,
+    generate_wiring_sketch,
+    parse_and_validate_partitions,
+    save_partition_table,
+)
 from mcp_engine.iot_stack import LocalIotStack, generate_iot_db_schema
 from mcp_engine.kb import KnowledgeBase
 from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold, install_micronlink_library
@@ -455,6 +462,25 @@ def build_mcp_server(state: EngineState) -> MCPServer:
             )
         return res
 
+    @mcp.tool()
+    def analyze_firmware_memory_map(
+        project_path: str,
+        env: str | None = None,
+        flash_size_mb: int = 4,
+    ) -> dict[str, Any]:
+        """Analyze compiled firmware.elf section/symbol sizes and project partitions.csv."""
+        return analyze_firmware_memory(
+            workspace_root=state.config.workspace_root,
+            project_path=project_path,
+            env=env,
+            flash_size_mb=flash_size_mb,
+        )
+
+    @mcp.tool()
+    def validate_partition_csv(csv_text: str, flash_size_mb: int = 4) -> dict[str, Any]:
+        """Validate ESP32 partitions.csv alignment, overlaps, and flash capacity."""
+        return parse_and_validate_partitions(csv_text=csv_text, flash_size_mb=flash_size_mb)
+
     return mcp
 
 
@@ -512,7 +538,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.4.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.5.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1369,6 +1395,53 @@ def create_app(
                         "event": "FILE_CHANGED",
                         "rel_path": res["written_to_project"],
                         "triggered_by": "wiring_codegen",
+                    }
+                )
+            return res
+        except (ValueError, PermissionError) as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.get("/api/debug/memory-map")
+    async def api_debug_memory_map(
+        project_path: str = "workspaces/esp32-selftest",
+        env: str | None = None,
+        flash_size_mb: int = 4,
+    ) -> dict[str, Any]:
+        return analyze_firmware_memory(
+            workspace_root=state.config.workspace_root,
+            project_path=project_path,
+            env=env,
+            flash_size_mb=flash_size_mb,
+        )
+
+    @api.get("/api/partitions/csv-presets")
+    async def api_partition_csv_presets() -> dict[str, Any]:
+        return {"ok": True, "presets": PARTITION_PRESET_CSVS}
+
+    @api.post("/api/partitions/parse")
+    async def api_partitions_parse(body: dict[str, Any]) -> dict[str, Any]:
+        csv_text = str(body.get("csv_text", ""))
+        flash_mb = int(body.get("flash_size_mb", 4))
+        return parse_and_validate_partitions(csv_text=csv_text, flash_size_mb=flash_mb)
+
+    @api.post("/api/partitions/save")
+    async def api_partitions_save(body: dict[str, Any]) -> dict[str, Any]:
+        project_path = str(body.get("project_path", "workspaces/esp32-selftest")).strip()
+        csv_text = str(body.get("csv_text", ""))
+        flash_mb = int(body.get("flash_size_mb", 4))
+        try:
+            res = save_partition_table(
+                workspace_root=state.config.workspace_root,
+                project_path=project_path,
+                csv_text=csv_text,
+                flash_size_mb=flash_mb,
+            )
+            if res.get("ok"):
+                await state.broadcast_event(
+                    {
+                        "event": "FILE_CHANGED",
+                        "rel_path": "partitions.csv",
+                        "triggered_by": "partition_editor",
                     }
                 )
             return res

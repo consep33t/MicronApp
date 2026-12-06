@@ -521,3 +521,122 @@ async def test_v240_kb_crash_decoder_and_wiring_codegen(tmp_path: pathlib.Path) 
             )
         ).json()
         assert bad_path["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_v250_memory_partition_analyzer_and_kb_components(tmp_path: pathlib.Path) -> None:
+    proj = tmp_path / "workspaces" / "part-test"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "main.cpp").write_text("void setup(){}\nvoid loop(){}\n", encoding="utf-8")
+
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v250.sqlite",
+        port=8794,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8794"
+    ) as client:
+        # 1. Verify new v2.5.0 KB components & WS2812B 8-LED overcurrent guardrail
+        cat = (await client.get("/api/kb/catalog", headers=headers)).json()
+        for cid in ("ads1115", "bh1750", "ws2812b-strip"):
+            assert cid in cat["components"]
+        assert len(cat["components"]) >= 13
+
+        val_led = (
+            await client.post(
+                "/api/wiring/validate",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "connections": [
+                        {"pin": "GPIO18", "component_id": "ws2812b-strip", "signal_voltage_v": 3.3}
+                    ],
+                },
+                headers=headers,
+            )
+        ).json()
+        assert val_led["valid"] is False
+        assert any("OVERCURRENT_BUDGET" in h for h in val_led["hazards"])
+
+        # 2. Partition CSV presets & validation (valid, overlap, misaligned, overflow)
+        presets = (await client.get("/api/partitions/csv-presets", headers=headers)).json()
+        assert presets["ok"] is True and "huge_app" in presets["presets"]
+
+        good = (
+            await client.post(
+                "/api/partitions/parse",
+                json={"csv_text": presets["presets"]["huge_app"], "flash_size_mb": 4},
+                headers=headers,
+            )
+        ).json()
+        assert good["valid"] is True and len(good["partitions"]) == 5
+
+        overlap_csv = (
+            "nvs,data,nvs,0x9000,0x5000,\n"
+            "app0,app,ota_0,0x10000,0x200000,\n"
+            "app1,app,ota_1,0x100000,0x100000,\n"
+        )
+        bad_ov = (
+            await client.post(
+                "/api/partitions/parse",
+                json={"csv_text": overlap_csv, "flash_size_mb": 4},
+                headers=headers,
+            )
+        ).json()
+        assert bad_ov["valid"] is False
+        assert any("OVERLAP" in e for e in bad_ov["errors"])
+
+        misaligned_csv = "app0,app,ota_0,0x11000,0x100000,\n"
+        bad_al = (
+            await client.post(
+                "/api/partitions/parse",
+                json={"csv_text": misaligned_csv, "flash_size_mb": 4},
+                headers=headers,
+            )
+        ).json()
+        assert bad_al["valid"] is False
+        assert any("aligned" in e for e in bad_al["errors"])
+
+        # 3. Refuse saving invalid partition table; accept saving valid huge_app
+        refuse = (
+            await client.post(
+                "/api/partitions/save",
+                json={
+                    "project_path": "workspaces/part-test",
+                    "csv_text": overlap_csv,
+                    "flash_size_mb": 4,
+                },
+                headers=headers,
+            )
+        ).json()
+        assert refuse["ok"] is False
+
+        saved = (
+            await client.post(
+                "/api/partitions/save",
+                json={
+                    "project_path": "workspaces/part-test",
+                    "csv_text": presets["presets"]["huge_app"],
+                    "flash_size_mb": 4,
+                },
+                headers=headers,
+            )
+        ).json()
+        assert saved["ok"] is True and (proj / "partitions.csv").is_file()
+
+        # 4. ELF Memory Map reports ELF_NOT_FOUND honestly on unbuilt project
+        mem = (
+            await client.get(
+                "/api/debug/memory-map?project_path=workspaces/part-test&env=esp32-devkit-v1",
+                headers=headers,
+            )
+        ).json()
+        assert mem["ok"] is True
+        assert mem["elf_status"] == "ELF_NOT_FOUND"
+        assert mem["partition_source"] == "project"
+        assert mem["partitions"]["valid"] is True

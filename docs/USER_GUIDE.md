@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.4.0** from initial setup to hardware flashing, ESP32 crash decoding, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.5.0** from initial setup to hardware flashing, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -35,6 +35,7 @@ http://localhost:1420/?token=<SESSION_TOKEN>
 - Use the **Project Explorer** to open `src/main.cpp`, `platformio.ini`, or `partitions.csv`.
 - Select the build environment (`env:<name>`) in the topbar—environments are automatically parsed from `platformio.ini`.
 - Click **Save**, **Compile**, or **Flash (`COMx`)**. Build logs appear in the **Build Output** tab.
+- Open the **Memory & Partitions** tab to inspect the visual ESP32 Flash partition layout (`default`, `min_spiffs`, `huge_app`, `no_ota`), validate & save `partitions.csv` (checking 64KB app alignment, 4KB data alignment, overlaps, and flash capacity), and inspect real `.pio/build/<env>/firmware.elf` section sizes and top Flash/RAM symbols.
 - Press **`Ctrl+K`** anytime to open the Command Palette and jump between tabs or launch full-page workspaces.
 
 ### 2.3 Electrical Telemetry & Circuit Diagnosis (Right Panel)

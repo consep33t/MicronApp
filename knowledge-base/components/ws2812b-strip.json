@@ -1,0 +1,23 @@
+{
+  "component_id": "ws2812b-strip",
+  "name": "Worldsemi WS2812B Addressable RGB LED Strip (8-LED Reference)",
+  "category": "display",
+  "supply_voltage_v": [4.5, 5.5],
+  "logic_voltage_v": [3.5, 5.5],
+  "typical_current_ma": 160.0,
+  "peak_current_ma": 480.0,
+  "protocol": "Single-Wire-800kHz",
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["GND", "DIN", "5V"],
+  "wiring_notes": "Maksimum ~60mA per LED pada putih penuh (8 LED = 480mA puncak; gunakan suplai 5V eksternal + common GND + kapasitor 470-1000uF untuk strip panjang). VIH=0.7*VDD (3.5V pada 5V), disarankan level shifter 74AHCT125 + resistor seri 330 Ohm pada DIN.",
+  "recommended_library": "fastled/FastLED",
+  "provenance": {
+    "source_url": "https://cdn-shop.adafruit.com/datasheets/WS2812B.pdf",
+    "datasheet_rev": "Worldsemi WS2812B Intelligent Control LED Datasheet",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

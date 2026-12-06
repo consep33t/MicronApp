@@ -2,6 +2,11 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.5.0] - 2026-12-07
+### Added
+- **Firmware Memory Map & ESP32 Partition Table Studio (`dev_tools.py`, `MemoryPartitionStudio.tsx`)**: Added a dedicated `Memory & Partitions` tab in the IDE console with a visual proportional Flash partition bar (`boot`, `nvs`, `otadata`, `app0`, `app1`, `spiffs`, `coredump`), presets (`default`, `min_spiffs`, `huge_app`, `no_ota`), strict alignment/overlap/capacity CSV validator (`POST /api/partitions/parse`, `POST /api/partitions/save`), and real ELF section + top-symbol analyzer (`GET /api/debug/memory-map`, MCP tools `analyze_firmware_memory_map` & `validate_partition_csv`) running `xtensa-esp32-elf-size` / `nm -S` (`shell=False`) with honest `ELF_NOT_FOUND` reporting when unbuilt.
+- **Expanded Knowledge Base (21 Verified Files)**: Added datasheet-verified `ads1115.json` (16-bit I2C ADC `0x48`–`0x4B`), `bh1750.json` (I2C Lux `0x23`/`0x5C`), and `ws2812b-strip.json` (addressable RGB LED 8-LED reference, 480mA peak triggering USB overcurrent checks).
+
 ## [2.4.0] - 2026-12-07
 ### Added
 - **ESP32 Crash / Backtrace & Guru Meditation Decoder (`dev_tools.py`, `SerialMonitor.tsx`)**: Parses ESP32/ESP32-C3 panic exceptions (`LoadProhibited`, `StoreProhibited`, `InstrFetchProhibited`, `IllegalInstruction`, `IntegerDivideByZero`, `Interrupt wdt timeout`, `Task watchdog`, `Brownout`), reset reasons (`rst:0x...`), registers (`PC`, `EXCVADDR`, `A0`), and backtrace addresses, then resolves exact function and `file:line` symbols via `xtensa-esp32-elf-addr2line` / `riscv32-esp-elf-addr2line` (`shell=False`) against `.pio/build/<env>/firmware.elf` when present (returning `ELF_NOT_FOUND` honestly when absent). Exposed via `POST /api/debug/decode-crash`, MCP tool `decode_esp_crash_log`, and the **Decode Crash** modal in Serial Monitor.

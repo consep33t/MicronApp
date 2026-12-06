@@ -1,0 +1,25 @@
+{
+  "component_id": "bh1750",
+  "name": "ROHM BH1750FVI Digital 16-Bit Ambient Light Sensor (Lux)",
+  "category": "environment_sensor",
+  "supply_voltage_v": [2.4, 3.6],
+  "logic_voltage_v": [1.65, 3.6],
+  "typical_current_ma": 0.12,
+  "peak_current_ma": 0.19,
+  "protocol": "I2C",
+  "default_i2c_address": "0x23",
+  "alternate_i2c_addresses": ["0x5C"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VCC", "GND", "SCL", "SDA", "ADDR"],
+  "wiring_notes": "IC bare beroperasi 2.4V-3.6V (modul GY-30 biasanya dilengkapi regulator 3.3V). Pin ADDR=LOW -> 0x23 (default), ADDR=HIGH -> 0x5C. Rentang pengukuran 1-65535 lux.",
+  "recommended_library": "claws/BH1750",
+  "provenance": {
+    "source_url": "https://www.mouser.com/datasheet/2/348/bh1750fvi-e-186247.pdf",
+    "datasheet_rev": "ROHM BH1750FVI Technical Note Rev E",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

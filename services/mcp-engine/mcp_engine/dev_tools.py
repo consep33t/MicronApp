@@ -780,3 +780,420 @@ def generate_wiring_sketch(
         "safety_notes": safety_notes,
         "written_to_project": written_path,
     }
+
+
+# ---- ESP32 Partition Table Parser / Validator & ELF Memory Analyzer ----
+
+PARTITION_PRESET_CSVS: dict[str, str] = {
+    "default": (
+        "# Name,   Type, SubType, Offset,  Size, Flags\n"
+        "nvs,      data, nvs,     0x9000,  0x5000,\n"
+        "otadata,  data, ota,     0xe000,  0x2000,\n"
+        "app0,     app,  ota_0,   0x10000, 0x140000,\n"
+        "app1,     app,  ota_1,   0x150000,0x140000,\n"
+        "spiffs,   data, spiffs,  0x290000,0x160000,\n"
+        "coredump, data, coredump,0x3F0000,0x10000,\n"
+    ),
+    "min_spiffs": (
+        "# Name,   Type, SubType, Offset,  Size, Flags\n"
+        "nvs,      data, nvs,     0x9000,  0x5000,\n"
+        "otadata,  data, ota,     0xe000,  0x2000,\n"
+        "app0,     app,  ota_0,   0x10000, 0x1E0000,\n"
+        "app1,     app,  ota_1,   0x1F0000,0x1E0000,\n"
+        "spiffs,   data, spiffs,  0x3D0000,0x20000,\n"
+        "coredump, data, coredump,0x3F0000,0x10000,\n"
+    ),
+    "huge_app": (
+        "# Name,   Type, SubType, Offset,  Size, Flags\n"
+        "nvs,      data, nvs,     0x9000,  0x5000,\n"
+        "otadata,  data, ota,     0xe000,  0x2000,\n"
+        "app0,     app,  ota_0,   0x10000, 0x300000,\n"
+        "spiffs,   data, spiffs,  0x310000,0xE0000,\n"
+        "coredump, data, coredump,0x3F0000,0x10000,\n"
+    ),
+    "no_ota": (
+        "# Name,   Type, SubType, Offset,  Size, Flags\n"
+        "nvs,      data, nvs,     0x9000,  0x5000,\n"
+        "otadata,  data, ota,     0xe000,  0x2000,\n"
+        "app0,     app,  ota_0,   0x10000, 0x200000,\n"
+        "spiffs,   data, spiffs,  0x210000,0x1E0000,\n"
+        "coredump, data, coredump,0x3F0000,0x10000,\n"
+    ),
+}
+
+
+def _parse_part_int(raw: str) -> int:
+    s = raw.strip()
+    if not s:
+        raise ValueError("empty size/offset")
+    low = s.lower()
+    if low.startswith("0x"):
+        return int(low, 16)
+    if low.endswith("k"):
+        return int(low[:-1], 10) * 1024
+    if low.endswith("m"):
+        return int(low[:-1], 10) * 1024 * 1024
+    return int(low, 10)
+
+
+def _align_up(val: int, align: int) -> int:
+    return ((val + align - 1) // align) * align
+
+
+def parse_and_validate_partitions(csv_text: str, flash_size_mb: int = 4) -> dict[str, Any]:
+    """Parse and validate ESP32 partitions.csv for alignment, overlaps, and flash capacity."""
+    flash_mb = max(1, min(32, int(flash_size_mb)))
+    flash_bytes = flash_mb * 1024 * 1024
+    errors: list[str] = []
+    warnings: list[str] = []
+    entries: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    cursor = 0x9000
+
+    for lineno, raw_line in enumerate(csv_text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        cols = [c.strip() for c in stripped.split(",")]
+        if len(cols) < 5:
+            errors.append(f"Line {lineno}: expected at least 5 CSV columns (Name,Type,SubType,Offset,Size).")
+            continue
+        name, ptype, subtype, off_str, size_str = cols[:5]
+        flags = cols[5] if len(cols) > 5 else ""
+        if not name:
+            errors.append(f"Line {lineno}: partition name is empty.")
+            continue
+        if name in seen_names:
+            errors.append(f"Line {lineno}: duplicate partition name {name!r}.")
+        seen_names.add(name)
+
+        try:
+            size = _parse_part_int(size_str)
+            if size <= 0:
+                raise ValueError("size must be > 0")
+        except ValueError:
+            errors.append(f"Line {lineno}: invalid size {size_str!r} for {name!r}.")
+            continue
+
+        is_app = ptype.lower() in {"app", "0x00", "0"}
+        align_req = 0x10000 if is_app else 0x1000
+
+        if off_str:
+            try:
+                offset = _parse_part_int(off_str)
+            except ValueError:
+                errors.append(f"Line {lineno}: invalid offset {off_str!r} for {name!r}.")
+                continue
+        else:
+            offset = _align_up(cursor, align_req)
+
+        if offset < 0x9000:
+            errors.append(f"{name}: offset 0x{offset:X} overlaps bootloader/partition table (< 0x9000).")
+        if offset % align_req != 0:
+            errors.append(
+                f"{name}: offset 0x{offset:X} is not aligned to 0x{align_req:X} "
+                f"({'64KB app' if is_app else '4KB data'} requirement)."
+            )
+        if size % 0x1000 != 0:
+            errors.append(f"{name}: size 0x{size:X} must be a multiple of 4KB (0x1000).")
+
+        end = offset + size
+        if end > flash_bytes:
+            errors.append(
+                f"{name}: end 0x{end:X} exceeds {flash_mb}MB flash limit (0x{flash_bytes:X})."
+            )
+
+        cursor = max(cursor, end)
+        entries.append(
+            {
+                "name": name,
+                "type": ptype,
+                "subtype": subtype,
+                "offset": offset,
+                "offset_hex": f"0x{offset:X}",
+                "size": size,
+                "size_hex": f"0x{size:X}",
+                "size_kb": round(size / 1024.0, 1),
+                "end": end,
+                "end_hex": f"0x{end:X}",
+                "pct_of_flash": round((size / flash_bytes) * 100.0, 2),
+                "flags": flags,
+            }
+        )
+
+    # Check overlaps across sorted offset ranges
+    sorted_entries = sorted(entries, key=lambda e: int(e["offset"]))
+    for idx in range(1, len(sorted_entries)):
+        prev = sorted_entries[idx - 1]
+        curr = sorted_entries[idx]
+        if int(curr["offset"]) < int(prev["end"]):
+            errors.append(
+                f"OVERLAP: {curr['name']} (0x{curr['offset']:X}) overlaps "
+                f"{prev['name']} (ends 0x{prev['end']:X})."
+            )
+
+    subtypes = {str(e["subtype"]).lower() for e in entries}
+    if entries and "nvs" not in subtypes:
+        warnings.append("No NVS partition defined; WiFi/Preferences storage requires an nvs partition.")
+    if ("ota_0" in subtypes or "ota_1" in subtypes) and "ota" not in subtypes:
+        warnings.append("OTA app partition found without an otadata (subtype=ota) partition.")
+
+    total_used = sum(int(e["size"]) for e in entries) + 0x9000
+    free_bytes = max(0, flash_bytes - total_used)
+
+    return {
+        "ok": True,
+        "valid": len(errors) == 0 and len(entries) > 0,
+        "flash_size_mb": flash_mb,
+        "flash_bytes": flash_bytes,
+        "reserved_boot_bytes": 0x9000,
+        "total_used_bytes": total_used,
+        "free_bytes": free_bytes,
+        "partitions": sorted_entries,
+        "errors": errors,
+        "warnings": warnings,
+        "presets": list(PARTITION_PRESET_CSVS.keys()),
+    }
+
+
+def save_partition_table(
+    workspace_root: pathlib.Path,
+    project_path: str,
+    csv_text: str,
+    flash_size_mb: int = 4,
+) -> dict[str, Any]:
+    """Validate and save partitions.csv inside a sandboxed PlatformIO project."""
+    parsed = parse_and_validate_partitions(csv_text, flash_size_mb=flash_size_mb)
+    if not parsed["valid"]:
+        return {
+            "ok": False,
+            "error": "Partition table has validation errors; refusing to write invalid partitions.csv.",
+            "validation": parsed,
+        }
+    proj = resolve_sandboxed_path(workspace_root, project_path)
+    target = resolve_sandboxed_path(proj, "partitions.csv")
+    target.write_text(csv_text.strip() + "\n", encoding="utf-8")
+    return {
+        "ok": True,
+        "written_path": "partitions.csv",
+        "validation": parsed,
+    }
+
+
+def _find_toolchain_tool(
+    tool_suffix: str, elf_path: pathlib.Path | None, env: str | None
+) -> pathlib.Path | None:
+    """Locate xtensa or riscv32 binutils tool (size, nm, addr2line) in PlatformIO packages or PATH."""
+    target_hint = ((env or "") + " " + (elf_path.parent.name if elf_path else "")).lower()
+    is_riscv = any(tag in target_hint for tag in ("c3", "c6", "h2", "p4", "riscv"))
+    prefixes = (
+        ["riscv32-esp-elf"]
+        if is_riscv
+        else ["xtensa-esp32-elf", "xtensa-esp32s3-elf", "xtensa-esp-elf"]
+    )
+    candidates: list[str] = []
+    for pfx in prefixes:
+        candidates.append(f"{pfx}-{tool_suffix}")
+        candidates.append(f"{pfx}-{tool_suffix}.exe")
+
+    for name in candidates:
+        found = shutil.which(name)
+        if found:
+            return pathlib.Path(found)
+
+    pio_roots: list[pathlib.Path] = []
+    if os.environ.get("PLATFORMIO_CORE_DIR"):
+        pio_roots.append(pathlib.Path(os.environ["PLATFORMIO_CORE_DIR"]))
+    pio_roots.append(pathlib.Path.home() / ".platformio")
+
+    for root in pio_roots:
+        pkg_dir = root / "packages"
+        if not pkg_dir.is_dir():
+            continue
+        for name in candidates:
+            for match in pkg_dir.glob(f"toolchain-*/bin/{name}"):
+                if match.is_file():
+                    return match
+    return None
+
+
+def analyze_firmware_memory(
+    workspace_root: pathlib.Path,
+    project_path: str,
+    env: str | None = None,
+    flash_size_mb: int = 4,
+) -> dict[str, Any]:
+    """Inspect real compiled firmware.elf sections & top symbols plus project partitions.csv."""
+    try:
+        proj_dir = resolve_sandboxed_path(workspace_root, project_path)
+    except (ValueError, PermissionError) as exc:
+        return {"ok": False, "error": str(exc)}
+
+    part_file = proj_dir / "partitions.csv"
+    if part_file.is_file():
+        part_csv = part_file.read_text(encoding="utf-8")
+        part_source = "project"
+    else:
+        part_csv = PARTITION_PRESET_CSVS["default"]
+        part_source = "default_preset"
+    partitions = parse_and_validate_partitions(part_csv, flash_size_mb=flash_size_mb)
+
+    elf_path = _find_firmware_elf(workspace_root, project_path, env)
+    if elf_path is None:
+        return {
+            "ok": True,
+            "elf_status": "ELF_NOT_FOUND",
+            "elf_path": None,
+            "sections": [],
+            "top_symbols": [],
+            "summary": None,
+            "partition_source": part_source,
+            "partition_csv": part_csv,
+            "partitions": partitions,
+        }
+
+    try:
+        elf_rel = str(elf_path.relative_to(workspace_root.resolve())).replace("\\", "/")
+    except ValueError:
+        elf_rel = elf_path.name
+
+    size_bin = _find_toolchain_tool("size", elf_path, env)
+    nm_bin = _find_toolchain_tool("nm", elf_path, env)
+    if size_bin is None:
+        return {
+            "ok": True,
+            "elf_status": "TOOL_NOT_FOUND",
+            "elf_path": elf_rel,
+            "sections": [],
+            "top_symbols": [],
+            "summary": None,
+            "partition_source": part_source,
+            "partition_csv": part_csv,
+            "partitions": partitions,
+        }
+
+    sections: list[dict[str, Any]] = []
+    flash_total = 0
+    ram_total = 0
+    try:
+        proc_sz = subprocess.run(
+            [str(size_bin), "-A", str(elf_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            shell=False,
+            check=False,
+        )
+        if proc_sz.returncode == 0:
+            for line in proc_sz.stdout.splitlines():
+                m = re.match(r"^(\.[A-Za-z0-9_.-]+)\s+(\d+)\s+(\d+)$", line.strip())
+                if not m:
+                    continue
+                sec_name = m.group(1)
+                sec_size = int(m.group(2))
+                sec_addr = int(m.group(3))
+                if sec_size == 0 or sec_name.startswith(".debug") or sec_name in {".comment", ".xt.prop"}:
+                    continue
+                low = sec_name.lower()
+                region = "other"
+                if "flash" in low or low in {".text", ".rodata"}:
+                    region = "flash"
+                    flash_total += sec_size
+                elif "dram" in low or "bss" in low or "data" in low:
+                    region = "ram"
+                    ram_total += sec_size
+                elif "iram" in low or "rtc" in low:
+                    region = "iram"
+                    ram_total += sec_size
+                    flash_total += sec_size
+                sections.append(
+                    {
+                        "name": sec_name,
+                        "size_bytes": sec_size,
+                        "size_kb": round(sec_size / 1024.0, 2),
+                        "addr_hex": f"0x{sec_addr:X}",
+                        "region": region,
+                    }
+                )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+    sections.sort(key=lambda s: int(s["size_bytes"]), reverse=True)
+
+    top_symbols: list[dict[str, Any]] = []
+    if nm_bin is not None:
+        try:
+            proc_nm = subprocess.run(
+                [str(nm_bin), "-C", "-S", "--size-sort", "-r", "-t", "d", str(elf_path)],
+                capture_output=True,
+                text=True,
+                timeout=12,
+                shell=False,
+                check=False,
+            )
+            if proc_nm.returncode == 0:
+                kind_map = {
+                    "t": "Flash Code",
+                    "T": "Flash Code",
+                    "r": "Flash Rodata",
+                    "R": "Flash Rodata",
+                    "d": "RAM Data",
+                    "D": "RAM Data",
+                    "b": "RAM BSS",
+                    "B": "RAM BSS",
+                    "w": "Weak Code",
+                    "W": "Weak Code",
+                }
+                for line in proc_nm.stdout.splitlines():
+                    parts = line.strip().split(None, 3)
+                    if len(parts) < 4:
+                        continue
+                    try:
+                        sym_size = int(parts[1])
+                    except ValueError:
+                        continue
+                    max_sane = max(flash_total, ram_total, 4 * 1024 * 1024)
+                    if sym_size <= 0 or sym_size > max_sane:
+                        continue
+                    sym_type = parts[2]
+                    sym_name = parts[3]
+                    if sym_name.endswith("_length") or sym_name.startswith("_heap_"):
+                        continue
+                    top_symbols.append(
+                        {
+                            "symbol": sym_name[:120],
+                            "type": sym_type,
+                            "region": kind_map.get(sym_type, "Other"),
+                            "size_bytes": sym_size,
+                            "size_kb": round(sym_size / 1024.0, 2),
+                        }
+                    )
+                    if len(top_symbols) >= 25:
+                        break
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+    app_part = next(
+        (p for p in partitions["partitions"] if str(p["type"]).lower() == "app"),
+        None,
+    )
+    app_limit = int(app_part["size"]) if app_part else 1310720
+    return {
+        "ok": True,
+        "elf_status": "OK",
+        "elf_path": elf_rel,
+        "tool_used": size_bin.name,
+        "summary": {
+            "flash_bytes": flash_total,
+            "flash_kb": round(flash_total / 1024.0, 1),
+            "app_partition_bytes": app_limit,
+            "flash_pct": round((flash_total / app_limit) * 100.0, 1) if app_limit > 0 else 0.0,
+            "ram_bytes": ram_total,
+            "ram_kb": round(ram_total / 1024.0, 1),
+        },
+        "sections": sections[:16],
+        "top_symbols": top_symbols,
+        "partition_source": part_source,
+        "partition_csv": part_csv,
+        "partitions": partitions,
+    }

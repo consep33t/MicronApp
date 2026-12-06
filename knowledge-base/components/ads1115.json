@@ -1,0 +1,25 @@
+{
+  "component_id": "ads1115",
+  "name": "Texas Instruments ADS1115 16-Bit 4-Channel I2C ADC",
+  "category": "power_telemetry",
+  "supply_voltage_v": [2.0, 5.5],
+  "logic_voltage_v": [2.0, 5.5],
+  "typical_current_ma": 0.15,
+  "peak_current_ma": 0.3,
+  "protocol": "I2C",
+  "default_i2c_address": "0x48",
+  "alternate_i2c_addresses": ["0x49", "0x4A", "0x4B"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VDD", "GND", "SCL", "SDA", "ADDR", "ALRT", "A0", "A1", "A2", "A3"],
+  "wiring_notes": "ADC 16-bit presisi dengan PGA internal (hingga 860 SPS). Alamat I2C dipilih via pin ADDR: GND=0x48, VDD=0x49, SDA=0x4A, SCL=0x4B. Jangan berikan tegangan analog melebihi VDD + 0.3V pada A0..A3.",
+  "recommended_library": "adafruit/Adafruit ADS1X15",
+  "provenance": {
+    "source_url": "https://www.ti.com/lit/ds/symlink/ads1115.pdf",
+    "datasheet_rev": "Texas Instruments SBAS444D (ADS111x Rev D)",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

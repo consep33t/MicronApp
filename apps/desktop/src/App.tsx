@@ -8,6 +8,7 @@ import { CalibrationExperimentLab } from './components/CalibrationExperimentLab'
 import { EnterpriseController } from './components/EnterpriseController';
 import { IotStackStudio } from './components/IotStackStudio';
 import { LibraryManager } from './components/LibraryManager';
+import { MemoryPartitionStudio } from './components/MemoryPartitionStudio';
 import { SerialMonitor } from './components/SerialMonitor';
 import { SerialPlotter } from './components/SerialPlotter';
 import { TelemetryPanel } from './components/TelemetryPanel';
@@ -17,7 +18,7 @@ import { useEngineSocket } from './hooks/useEngineSocket';
 import { useWorkbenchLayout } from './hooks/useWorkbenchLayout';
 import type { BoardPinMeta, ChipDetectInfo, ConnectedDevice } from './types';
 
-type ConsoleTab = 'serial' | 'plotter' | 'build' | 'agent';
+type ConsoleTab = 'serial' | 'plotter' | 'build' | 'memory' | 'agent';
 type SidebarTab = 'explorer' | 'libraries' | 'boards' | 'wiring';
 
 const STANDARD_BAUDRATES = [
@@ -974,6 +975,14 @@ export function App() {
               </button>
               <button
                 type="button"
+                data-testid="tab-memory-partitions"
+                className={activeTab === 'memory' ? 'tab-active' : ''}
+                onClick={() => setActiveTab('memory')}
+              >
+                Memory &amp; Partitions
+              </button>
+              <button
+                type="button"
                 className={activeTab === 'agent' ? 'tab-active' : ''}
                 onClick={() => setActiveTab('agent')}
               >
@@ -1030,6 +1039,16 @@ export function App() {
                   <pre className="build-pre">{buildLog.raw_log}</pre>
                 )}
               </div>
+            )}
+
+            {activeTab === 'memory' && (
+              <MemoryPartitionStudio
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeEnv={activeEnv}
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
             )}
 
             {activeTab === 'agent' && (
@@ -1128,6 +1147,7 @@ export function App() {
                   run: () => window.open(buildTabUrl('/lab'), '_blank', 'noopener,noreferrer'),
                 },
                 { label: 'AI Chat & Terminal', run: () => setActiveTab('agent') },
+                { label: 'Memory & Partition Map Analyzer', run: () => setActiveTab('memory') },
                 { label: 'Serial Monitor', run: () => setActiveTab('serial') },
                 { label: 'Serial Plotter', run: () => setActiveTab('plotter') },
                 { label: 'Wiring Assistant (SVG Schematic)', run: () => setSidebarTab('wiring') },

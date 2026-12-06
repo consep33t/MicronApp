@@ -401,6 +401,8 @@ export function TopologyCanvas({
     kbComponents.length > 0
       ? kbComponents
       : [
+          'ads1115',
+          'bh1750',
           'bme280',
           'dht11',
           'ds18b20',
@@ -411,6 +413,7 @@ export function TopologyCanvas({
           'relay-module-5v',
           'sg90-servo',
           'ssd1306-oled',
+          'ws2812b-strip',
         ];
 
   // Compute deterministic Y coordinates for modules and MCU pins
