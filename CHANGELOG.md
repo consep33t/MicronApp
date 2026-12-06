@@ -2,6 +2,13 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [1.2.0] - 2026-12-06
+### Added
+- **IoT Stack Studio (`IotStackStudio.tsx` & `lab_engine.py`)**: Interactive **MQTT Hub** (publish/inspect), secret-safe **Blynk IoT** Virtual Pin (`V0..V127`) C++ generator (`include/blynk_config.h` + `include/blynk_module.hpp`), and **Local SQLite & TimescaleDB Explorer** (DDL generator, read-only SQL runner, table row counts, CSV export).
+- **Enhanced Electrical Telemetry & Diagnostics (`TelemetryPanel.tsx`)**: Real-time SVG V/mA sparkline trend, one-click `Run Circuit Diagnosis` against `error-patterns.json`, and `Save to SQLite` snapshot for live INA219/INA226 readings (strictly preserving Zero-Fake Telemetry).
+- **Sensor Calibration Lab (`CalibrationExperimentLab.tsx`)**: Multi-point OLS linear regression (`slope`, `offset`, `R²`, `max_abs_error`), live serial numeric capture, SQLite profile persistence, and direct export to `include/calibration_<sensor>.h`.
+- **AI Closed-Loop Trial & Error Lab**: Structured hardware tuning runs & iteration logs backed by SQLite + MCP tools (`create_experiment_run`, `record_experiment_iteration`) with automatic **Circuit Breaker** enforcement (max 3 failed attempts).
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

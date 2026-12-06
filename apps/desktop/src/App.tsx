@@ -4,6 +4,8 @@ import './monacoWorker';
 import { AgentTerminalPanel } from './components/AgentTerminalPanel';
 import { BoardPinoutSvg } from './components/BoardPinoutSvg';
 import { BoardProjectManager } from './components/BoardProjectManager';
+import { CalibrationExperimentLab } from './components/CalibrationExperimentLab';
+import { IotStackStudio } from './components/IotStackStudio';
 import { LibraryManager } from './components/LibraryManager';
 import { SerialMonitor } from './components/SerialMonitor';
 import { SerialPlotter } from './components/SerialPlotter';
@@ -12,7 +14,7 @@ import { WiringAssistant } from './components/WiringAssistant';
 import { useEngineSocket } from './hooks/useEngineSocket';
 import type { BoardPinMeta, ChipDetectInfo, ConnectedDevice } from './types';
 
-type ConsoleTab = 'serial' | 'plotter' | 'build' | 'mqtt' | 'agent';
+type ConsoleTab = 'serial' | 'plotter' | 'build' | 'mqtt' | 'lab' | 'agent';
 type SidebarTab = 'explorer' | 'libraries' | 'boards' | 'wiring';
 
 const STANDARD_BAUDRATES = [
@@ -683,7 +685,14 @@ export function App() {
                 className={activeTab === 'mqtt' ? 'tab-active' : ''}
                 onClick={() => setActiveTab('mqtt')}
               >
-                MQTT Inspector ({mqttMessages.length})
+                IoT &amp; DB Studio ({mqttMessages.length})
+              </button>
+              <button
+                type="button"
+                className={activeTab === 'lab' ? 'tab-active' : ''}
+                onClick={() => setActiveTab('lab')}
+              >
+                Calibration &amp; AI Lab
               </button>
               <button
                 type="button"
@@ -739,17 +748,26 @@ export function App() {
             )}
 
             {activeTab === 'mqtt' && (
-              <div className="mqtt-list">
-                {mqttMessages.length === 0 ? (
-                  <div className="empty-state">Belum ada pesan MQTT lokal.</div>
-                ) : (
-                  mqttMessages.map((m) => (
-                    <div key={m.id} className="serial-line">
-                      <span className="serial-ts">[{m.topic}]</span> {m.payload}
-                    </div>
-                  ))
-                )}
-              </div>
+              <IotStackStudio
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeBoardId={activeBoardId}
+                mqttMessages={mqttMessages}
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
+            )}
+
+            {activeTab === 'lab' && (
+              <CalibrationExperimentLab
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeBoardId={activeBoardId}
+                activePort={activePort}
+                serialLines={serialLines.map((s) => s.line)}
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
             )}
 
             {activeTab === 'agent' && (
@@ -779,7 +797,15 @@ export function App() {
               onMouseDown={(e) => startHorizontalResize('right', e.clientX)}
             />
             <div style={{ width: `${layout.rightWidth}px`, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-              <TelemetryPanel telemetry={telemetry} hazards={hazards} activities={activities} />
+              <TelemetryPanel
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                activePort={activePort}
+                activeBoardId={activeBoardId}
+                telemetry={telemetry}
+                hazards={hazards}
+                activities={activities}
+              />
             </div>
           </>
         )}

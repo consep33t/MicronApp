@@ -130,3 +130,93 @@ async def test_sigrok_adapter_zero_fake_and_new_boards() -> None:
     kb = KnowledgeBase(KB_ROOT)
     assert kb.get_board("arduino-mega-2560") is not None
     assert kb.get_board("esp32-c6-devkitc-1") is not None
+
+
+
+@pytest.mark.asyncio
+async def test_v120_blynk_db_calibration_and_experiment_circuit_breaker(
+    tmp_path: pathlib.Path,
+) -> None:
+    from mcp_engine.cli_wrapper import LocalSqliteCache
+    from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold
+
+    # 1. Blynk secret-safe generator
+    blynk = generate_blynk_scaffold(
+        template_name="GreenhouseNode",
+        board_id="esp32-devkit-v1",
+        datastreams=[{"pin": "V0", "name": "temp_c", "type": "double", "unit": "C"}],
+    )
+    assert blynk["ok"] is True
+    assert "YOUR_BLYNK_AUTH_TOKEN" in blynk["files"]["include/blynk_config.h"]
+    assert "BLYNK_WRITE(V0)" in blynk["files"]["include/blynk_module.hpp"]
+    with pytest.raises(ValueError, match="Virtual Pin"):
+        generate_blynk_scaffold("Bad", "esp32-devkit-v1", [{"pin": "V999", "name": "x"}])
+
+    # 2. Local SQLite Telemetry Explorer (read-only guardrails)
+    cache = LocalSqliteCache(tmp_path / "lab.sqlite")
+    lab = LabStorage(cache)
+    lab.ingest_telemetry("esp32-com3", "esp32-devkit-v1", "bus_voltage", 4.98, "V")
+    tables = {t["table"]: t["rows"] for t in lab.list_tables()}
+    assert tables["telemetry_logs"] == 1
+    q_ok = lab.query_readonly("SELECT device_id, metric_value FROM telemetry_logs")
+    assert q_ok["ok"] is True and q_ok["row_count"] == 1
+    q_bad = lab.query_readonly("DROP TABLE telemetry_logs")
+    assert q_bad["ok"] is False
+    csv_res = lab.export_table_csv("telemetry_logs")
+    assert csv_res["ok"] is True and "esp32-com3" in csv_res["csv"]
+
+    # 3. Sensor Calibration Lab + C++ Header export
+    proj_dir = tmp_path / "demo_proj"
+    proj_dir.mkdir()
+    cal = lab.compute_and_save_calibration(
+        sensor_name="adc_volt",
+        unit="V",
+        board_id="esp32-devkit-v1",
+        points=[{"raw": 0.0, "ref": 0.0}, {"raw": 2000.0, "ref": 1.65}, {"raw": 4000.0, "ref": 3.3}],
+        workspace_root=tmp_path,
+        project_path="demo_proj",
+    )
+    assert cal["ok"] is True
+    assert cal["r_squared"] == 1.0
+    assert (proj_dir / "include" / "calibration_adc_volt.h").is_file()
+
+    # 4. AI Trial & Error Lab Circuit Breaker (max 3 attempts)
+    run = lab.create_experiment_run(
+        project_path="demo_proj",
+        board_id="esp32-devkit-v1",
+        port="COM3",
+        goal="Tune ADC filter",
+        target_metric="noise_mv",
+        target_value="<= 5mV",
+        max_attempts=3,
+    )
+    rid = int(run["run_id"])
+    for idx in range(1, 4):
+        it = lab.record_experiment_iteration(
+            run_id=rid,
+            hypothesis=f"Try filter {idx}",
+            parameter_patch=f"N={idx * 4}",
+            build_ok=True,
+            flash_ok=True,
+            observed_value="12mV",
+            serial_excerpt="noise=12mV",
+            passed=False,
+        )
+        assert it["ok"] is True
+        if idx == 3:
+            assert it["status"] == "CIRCUIT_BREAKER_TRIPPED"
+            assert it["circuit_breaker_tripped"] is True
+
+    # 4th attempt must be blocked by Circuit Breaker
+    blocked = lab.record_experiment_iteration(
+        run_id=rid,
+        hypothesis="4th attempt",
+        parameter_patch="N=64",
+        build_ok=True,
+        flash_ok=True,
+        observed_value="4mV",
+        serial_excerpt="noise=4mV",
+        passed=True,
+    )
+    assert blocked["ok"] is False
+    assert blocked["status"] == "CIRCUIT_BREAKER_TRIPPED"

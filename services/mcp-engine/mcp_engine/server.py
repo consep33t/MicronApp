@@ -31,6 +31,7 @@ from mcp_engine.config import (
 from mcp_engine.context_manager import LocalContextManager
 from mcp_engine.iot_stack import LocalIotStack, generate_iot_db_schema
 from mcp_engine.kb import KnowledgeBase
+from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold
 from mcp_engine.security import RawLocalSecurityMiddleware
 from mcp_engine.serial_mux import SerialFactory, SerialMultiplexer, default_serial_factory
 
@@ -44,6 +45,7 @@ class EngineState:
     mux: SerialMultiplexer
     iot: LocalIotStack
     ctx: LocalContextManager
+    lab: LabStorage
     mcp: MCPServer
     ws_clients: set[WebSocket] = field(default_factory=set)
     active_project: str | None = None
@@ -317,6 +319,92 @@ def build_mcp_server(state: EngineState) -> MCPServer:
     ) -> dict[str, Any]:
         return generate_iot_db_schema(entities=entities, target_db=target_db)
 
+    @mcp.tool()
+    def generate_blynk_template(
+        template_name: str,
+        board_id: str = "esp32-devkit-v1",
+        datastreams: list[dict[str, Any]] | None = None,
+        project_path: str | None = None,
+    ) -> dict[str, Any]:
+        res = generate_blynk_scaffold(
+            template_name=template_name,
+            board_id=board_id,
+            datastreams=datastreams or [],
+        )
+        if project_path and res.get("ok"):
+            proj_dir = resolve_sandboxed_path(state.config.workspace_root, project_path)
+            for rel, content in res["files"].items():
+                dest = resolve_sandboxed_path(proj_dir, rel)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(content, encoding="utf-8")
+            res["written_to_project"] = project_path
+        return res
+
+    @mcp.tool()
+    def query_local_telemetry_db(sql: str, limit: int = 100) -> dict[str, Any]:
+        return state.lab.query_readonly(sql=sql, limit=limit)
+
+    @mcp.tool()
+    def compute_sensor_calibration(
+        sensor_name: str,
+        unit: str,
+        board_id: str,
+        points: list[dict[str, float]],
+        project_path: str | None = None,
+    ) -> dict[str, Any]:
+        return state.lab.compute_and_save_calibration(
+            sensor_name=sensor_name,
+            unit=unit,
+            board_id=board_id,
+            points=points,
+            workspace_root=state.config.workspace_root,
+            project_path=project_path,
+        )
+
+    @mcp.tool()
+    def create_experiment_run(
+        project_path: str,
+        board_id: str,
+        port: str,
+        goal: str,
+        target_metric: str,
+        target_value: str,
+        max_attempts: int = 3,
+    ) -> dict[str, Any]:
+        return state.lab.create_experiment_run(
+            project_path=project_path,
+            board_id=board_id,
+            port=port,
+            goal=goal,
+            target_metric=target_metric,
+            target_value=target_value,
+            max_attempts=max_attempts,
+        )
+
+    @mcp.tool()
+    def record_experiment_iteration(
+        run_id: int,
+        hypothesis: str,
+        parameter_patch: str,
+        build_ok: bool,
+        flash_ok: bool,
+        observed_value: str,
+        serial_excerpt: str,
+        passed: bool,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        return state.lab.record_experiment_iteration(
+            run_id=run_id,
+            hypothesis=hypothesis,
+            parameter_patch=parameter_patch,
+            build_ok=build_ok,
+            flash_ok=flash_ok,
+            observed_value=observed_value,
+            serial_excerpt=serial_excerpt,
+            passed=passed,
+            notes=notes,
+        )
+
     return mcp
 
 
@@ -343,9 +431,18 @@ def create_app(
     )
     iot = LocalIotStack(cache=cache)
     ctx = LocalContextManager(cache=cache, workspace_root=config.workspace_root)
+    lab = LabStorage(cache=cache)
     placeholder_mcp = MCPServer("micronApp")
     state = EngineState(
-        config=config, kb=kb, cache=cache, pio=pio, mux=mux, iot=iot, ctx=ctx, mcp=placeholder_mcp
+        config=config,
+        kb=kb,
+        cache=cache,
+        pio=pio,
+        mux=mux,
+        iot=iot,
+        ctx=ctx,
+        lab=lab,
+        mcp=placeholder_mcp,
     )
     state_holder.append(state)
     state.mcp = build_mcp_server(state)
@@ -365,7 +462,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="0.1.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="1.2.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -937,6 +1034,169 @@ def create_app(
             }
         )
         return res
+
+    # ---------------- v1.2.0 IoT Stack, Telemetry, Calibration & Experiment Lab APIs ----------------
+    @api.post("/api/iot/mqtt/configure")
+    async def api_mqtt_configure(body: dict[str, Any]) -> dict[str, Any]:
+        return state.iot.configure(
+            mqtt_port=int(body.get("mqtt_port", 1883)),
+            ws_port=int(body.get("ws_port", 9001)),
+            broker_mode=str(body.get("broker_mode", "embedded")),
+            enable_sqlite_cache=bool(body.get("enable_sqlite_cache", True)),
+        )
+
+    @api.post("/api/iot/mqtt/publish")
+    async def api_mqtt_publish(body: dict[str, Any]) -> dict[str, Any]:
+        topic = str(body.get("topic", "")).strip()
+        if not topic:
+            return {"ok": False, "error": "Topic is required."}
+        return await state.iot.publish(
+            topic=topic,
+            payload=body.get("payload", ""),
+            qos=int(body.get("qos", 1)),
+            retain=bool(body.get("retain", False)),
+            broadcast=state.broadcast_event,
+        )
+
+    @api.get("/api/iot/mqtt/messages")
+    async def api_mqtt_messages(topic_prefix: str = "", limit: int = 50) -> dict[str, Any]:
+        return {"ok": True, "messages": state.iot.read_messages(topic_prefix=topic_prefix, limit=limit)}
+
+    @api.post("/api/iot/blynk/generate")
+    async def api_blynk_generate(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            res = generate_blynk_scaffold(
+                template_name=str(body.get("template_name", "MicronAppNode")),
+                board_id=str(body.get("board_id", "esp32-devkit-v1")),
+                datastreams=list(body.get("datastreams", [])),
+                include_wifi_reconnect=bool(body.get("include_wifi_reconnect", True)),
+            )
+            project_path = str(body.get("project_path", "")).strip()
+            if body.get("write_to_project") and project_path:
+                proj_dir = resolve_sandboxed_path(state.config.workspace_root, project_path)
+                for rel, content in res["files"].items():
+                    dest = resolve_sandboxed_path(proj_dir, rel)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_text(content, encoding="utf-8")
+                    await state.broadcast_event(
+                        {"event": "FILE_CHANGED", "rel_path": rel, "triggered_by": "blynk_generator"}
+                    )
+                res["written_to_project"] = project_path
+            return res
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.post("/api/iot/db/schema")
+    async def api_db_schema(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return generate_iot_db_schema(
+                entities=list(body.get("entities", [])),
+                target_db=str(body.get("target_db", "sqlite")),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.get("/api/iot/db/tables")
+    async def api_db_tables() -> dict[str, Any]:
+        return {"ok": True, "tables": state.lab.list_tables()}
+
+    @api.post("/api/iot/db/query")
+    async def api_db_query(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.query_readonly(
+            sql=str(body.get("sql", "")),
+            limit=int(body.get("limit", 100)),
+        )
+
+    @api.post("/api/iot/db/ingest")
+    async def api_db_ingest(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.ingest_telemetry(
+            device_id=str(body.get("device_id", "esp32-node")),
+            board_type=str(body.get("board_type", "esp32-devkit-v1")),
+            metric_name=str(body.get("metric_name", "value")),
+            metric_value=float(body.get("metric_value", 0.0)),
+            unit=str(body.get("unit", "")),
+        )
+
+    @api.get("/api/iot/db/export")
+    async def api_db_export(table: str = "telemetry_logs", limit: int = 500) -> dict[str, Any]:
+        return state.lab.export_table_csv(table_name=table, limit=limit)
+
+    @api.get("/api/telemetry/current")
+    async def api_telemetry_current(port: str | None = None) -> dict[str, Any]:
+        return state.mux.read_electrical_telemetry(port)
+
+    @api.post("/api/telemetry/diagnose")
+    async def api_telemetry_diagnose(body: dict[str, Any]) -> dict[str, Any]:
+        port = str(body.get("port", "")).strip() or None
+        telemetry = state.mux.read_electrical_telemetry(port)
+        serial_lines: list[str] = []
+        if port:
+            log_res = state.mux.read_serial_log(port, lines=60)
+            serial_lines = list(log_res.get("lines", []))
+        return state.kb.diagnose_circuit(
+            serial_lines=serial_lines,
+            telemetry=telemetry,
+            compiler_log=str(body.get("compiler_log", "")),
+        )
+
+    @api.get("/api/calibration/list")
+    async def api_calibration_list(limit: int = 20) -> dict[str, Any]:
+        return {"ok": True, "profiles": state.lab.list_calibrations(limit=limit)}
+
+    @api.post("/api/calibration/compute")
+    async def api_calibration_compute(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            project_path = str(body.get("project_path", "")).strip() or None
+            write_hdr = bool(body.get("write_to_project", False))
+            res = state.lab.compute_and_save_calibration(
+                sensor_name=str(body.get("sensor_name", "adc_sensor")),
+                unit=str(body.get("unit", "V")),
+                board_id=str(body.get("board_id", "esp32-devkit-v1")),
+                points=list(body.get("points", [])),
+                workspace_root=state.config.workspace_root if write_hdr else None,
+                project_path=project_path if write_hdr else None,
+            )
+            if write_hdr and res.get("written_to_project"):
+                await state.broadcast_event(
+                    {
+                        "event": "FILE_CHANGED",
+                        "rel_path": res["written_to_project"],
+                        "triggered_by": "calibration_lab",
+                    }
+                )
+            return res
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.get("/api/experiments/list")
+    async def api_experiments_list(limit: int = 15) -> dict[str, Any]:
+        return {"ok": True, "runs": state.lab.list_experiments(limit=limit)}
+
+    @api.post("/api/experiments/create")
+    async def api_experiments_create(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.create_experiment_run(
+            project_path=str(body.get("project_path", "workspaces/esp32-selftest")),
+            board_id=str(body.get("board_id", "esp32-devkit-v1")),
+            port=str(body.get("port", "COM3")),
+            goal=str(body.get("goal", "")).strip() or "Firmware tuning run",
+            target_metric=str(body.get("target_metric", "accuracy")),
+            target_value=str(body.get("target_value", "")),
+            max_attempts=int(body.get("max_attempts", 3)),
+        )
+
+    @api.post("/api/experiments/iterate")
+    async def api_experiments_iterate(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.record_experiment_iteration(
+            run_id=int(body.get("run_id", 0)),
+            hypothesis=str(body.get("hypothesis", "")),
+            parameter_patch=str(body.get("parameter_patch", "")),
+            build_ok=bool(body.get("build_ok", False)),
+            flash_ok=bool(body.get("flash_ok", False)),
+            observed_value=str(body.get("observed_value", "")),
+            serial_excerpt=str(body.get("serial_excerpt", "")),
+            passed=bool(body.get("passed", False)),
+            notes=str(body.get("notes", "")),
+        )
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

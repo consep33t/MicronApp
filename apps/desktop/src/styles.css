@@ -808,3 +808,87 @@ body,
 .flex-grow {
   flex: 1;
 }
+
+
+/* v1.2.0 IoT Studio, Telemetry Sparkline & Calibration/Experiment Lab */
+.iot-studio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  height: 100%;
+  min-height: 0;
+}
+
+.iot-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.subtab-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.subtab {
+  background: #161b22;
+  color: #94a3b8;
+  border: 1px solid #2b3545;
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.subtab.active {
+  background: #1d4ed8;
+  color: #f8fafc;
+  border-color: #3b82f6;
+}
+
+.vpin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.table-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.table-chip {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.code-preview-box,
+.db-result-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.telemetry-spark {
+  width: 100%;
+  height: 48px;
+  background: #0b1120;
+  border: 1px solid #1e293b;
+  border-radius: 6px;
+  margin-top: 6px;
+}
+
+.diag-item {
+  font-size: 11px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  margin-bottom: 4px;
+}
