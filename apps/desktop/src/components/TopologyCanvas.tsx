@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ConnectedDevice, TelemetrySnapshot } from '../types';
+import type { BoardPinMeta, ConnectedDevice, TelemetrySnapshot } from '../types';
 
 interface LivePinState {
   gpio: number;
@@ -17,18 +17,50 @@ interface CalProfileSummary {
   r_squared: number;
 }
 
+interface WiringAlloc {
+  component_id: string;
+  protocol: string;
+  sda?: string;
+  scl?: string;
+  i2c_address?: string;
+  pins?: string[];
+}
+
+interface SafetyViolation {
+  code?: string;
+  severity: string;
+  message: string;
+}
+
 interface TopologyCanvasProps {
   apiBase: string;
   sessionToken: string;
   projectPath: string;
   activeBoardId: string;
   activePort: string;
+  baudrate: number;
+  kbBoards: string[];
+  kbComponents: string[];
+  pins: Record<string, BoardPinMeta>;
   devices: ConnectedDevice[];
   telemetry: TelemetrySnapshot;
   serialLines: string[];
   mqttCount: number;
+  onSelectBoard: (boardId: string) => void;
+  onOpenPort: (port: string, baud: number) => void;
+  onClosePort: (port: string) => void;
   onSendSerial: (port: string, payload: string) => void;
   onFilesUpdated: () => void;
+}
+
+interface WireEdge {
+  id: string;
+  moduleId: string;
+  modulePin: string;
+  mcuPin: string;
+  color: string;
+  kind: 'power' | 'i2c' | 'signal' | 'hazard';
+  liveActive: boolean;
 }
 
 export function TopologyCanvas({
@@ -37,18 +69,38 @@ export function TopologyCanvas({
   projectPath,
   activeBoardId,
   activePort,
+  baudrate,
+  kbBoards,
+  kbComponents,
+  pins,
   devices,
   telemetry,
   serialLines,
   mqttCount,
+  onSelectBoard,
+  onOpenPort,
+  onClosePort,
   onSendSerial,
   onFilesUpdated,
 }: TopologyCanvasProps) {
+  const [selectedModules, setSelectedModules] = useState<string[]>(['bme280', 'ssd1306-oled', 'ina219']);
+  const [allocations, setAllocations] = useState<WiringAlloc[]>([]);
+  const [violations, setViolations] = useState<SafetyViolation[]>([]);
+  const [estimatedMa, setEstimatedMa] = useState<number>(0);
   const [calProfiles, setCalProfiles] = useState<CalProfileSummary[]>([]);
-  const [selectedNode, setSelectedNode] = useState<string>('mcu');
-  const [selectedPin, setSelectedPin] = useState<LivePinState | null>(null);
-  const [installMsg, setInstallMsg] = useState<string | null>(null);
   const [dbRows, setDbRows] = useState<number>(0);
+  const [zoom, setZoom] = useState<number>(1);
+  const [selectedTarget, setSelectedTarget] = useState<{
+    kind: 'mcu' | 'module' | 'pin' | 'power' | 'pipeline';
+    id: string;
+  }>({ kind: 'mcu', id: activeBoardId });
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Quick inline calibration state inside topology inspector
+  const [calRaw1, setCalRaw1] = useState('0');
+  const [calRef1, setCalRef1] = useState('0');
+  const [calRaw2, setCalRaw2] = useState('4095');
+  const [calRef2, setCalRef2] = useState('3.3');
 
   const authHeaders = useCallback(
     (): HeadersInit => ({
@@ -58,10 +110,10 @@ export function TopologyCanvas({
     [sessionToken],
   );
 
-  const refreshMeta = useCallback(async () => {
+  const refreshTopologyData = useCallback(async () => {
     if (!sessionToken) return;
     const [cRes, tRes] = await Promise.all([
-      fetch(`${apiBase}/api/calibration/list?limit=6`, { headers: authHeaders() }),
+      fetch(`${apiBase}/api/calibration/list?limit=12`, { headers: authHeaders() }),
       fetch(`${apiBase}/api/iot/db/tables`, { headers: authHeaders() }),
     ]);
     if (cRes.ok) {
@@ -71,19 +123,69 @@ export function TopologyCanvas({
     if (tRes.ok) {
       const tData = (await tRes.json()) as { ok: boolean; tables?: { table: string; rows: number }[] };
       if (tData.ok && tData.tables) {
-        const total = tData.tables.reduce((acc, item) => acc + item.rows, 0);
-        setDbRows(total);
+        setDbRows(tData.tables.reduce((acc, item) => acc + item.rows, 0));
       }
     }
-  }, [apiBase, authHeaders, sessionToken]);
+
+    if (selectedModules.length === 0) {
+      setAllocations([]);
+      setViolations([]);
+      return;
+    }
+
+    const recRes = await fetch(`${apiBase}/api/wiring/recommend`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ board_id: activeBoardId, component_ids: selectedModules }),
+    });
+    if (recRes.ok) {
+      const recData = (await recRes.json()) as { ok: boolean; allocations?: WiringAlloc[] };
+      const allocs = recData.allocations ?? [];
+      setAllocations(allocs);
+
+      // Run electrical safety validation against the allocated pins
+      const connections: { pin: string; component_id: string; signal_voltage_v: number }[] = [];
+      for (const a of allocs) {
+        const sigV = a.component_id === 'hc-sr04' || a.component_id === 'relay-module-5v' ? 5.0 : 3.3;
+        if (a.sda) connections.push({ pin: a.sda, component_id: a.component_id, signal_voltage_v: 3.3 });
+        if (a.scl) connections.push({ pin: a.scl, component_id: a.component_id, signal_voltage_v: 3.3 });
+        for (const p of a.pins ?? []) {
+          connections.push({ pin: p, component_id: a.component_id, signal_voltage_v: sigV });
+        }
+      }
+      const valRes = await fetch(`${apiBase}/api/wiring/validate`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          board_id: activeBoardId,
+          connections,
+          wifi_enabled: true,
+        }),
+      });
+      if (valRes.ok) {
+        const valData = (await valRes.json()) as {
+          valid?: boolean;
+          hazards?: string[];
+          warnings?: string[];
+          total_estimated_ma?: number;
+        };
+        const mapped: SafetyViolation[] = [
+          ...(valData.hazards ?? []).map((msg) => ({ severity: 'ELECTRICAL_HAZARD', message: msg })),
+          ...(valData.warnings ?? []).map((msg) => ({ severity: 'WARNING', message: msg })),
+        ];
+        setViolations(mapped);
+        setEstimatedMa(valData.total_estimated_ma ?? 0);
+      }
+    }
+  }, [activeBoardId, apiBase, authHeaders, selectedModules, sessionToken]);
 
   useEffect(() => {
-    void refreshMeta();
-  }, [refreshMeta]);
+    void refreshTopologyData();
+  }, [refreshTopologyData]);
 
-  // Parse live MicronLink JSON pin frames from serialLines (no mock data)
-  const livePins = useMemo<LivePinState[]>(() => {
-    const map = new Map<number, LivePinState>();
+  // Parse live MicronLink GPIO pin states from serialLines
+  const livePinsMap = useMemo(() => {
+    const map = new Map<string, LivePinState>();
     for (const line of serialLines) {
       if (!line.includes('"ml":"pin"')) continue;
       try {
@@ -95,7 +197,7 @@ export function TopologyCanvas({
           device?: string;
         };
         if (parsed.ml === 'pin' && typeof parsed.gpio === 'number') {
-          map.set(parsed.gpio, {
+          map.set(`GPIO${parsed.gpio}`, {
             gpio: parsed.gpio,
             mode: parsed.mode ?? 'IO',
             val: parsed.val ?? 0,
@@ -103,14 +205,97 @@ export function TopologyCanvas({
           });
         }
       } catch {
-        // Ignore non-JSON serial lines
+        // ignore non-JSON
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.gpio - b.gpio);
+    return map;
   }, [activePort, serialLines]);
 
+  const toggleModule = (cid: string) => {
+    setSelectedModules((prev) =>
+      prev.includes(cid) ? prev.filter((item) => item !== cid) : [...prev, cid],
+    );
+  };
+
+  // Build exact wire connections & active pin list
+  const { wires, activeMcuPins } = useMemo(() => {
+    const edges: WireEdge[] = [];
+    const pinSet = new Set<string>(['3V3', 'GND']);
+    const hasHazard = violations.some((v) => v.severity === 'ELECTRICAL_HAZARD');
+
+    for (const alloc of allocations) {
+      edges.push({
+        id: `${alloc.component_id}-vcc`,
+        moduleId: alloc.component_id,
+        modulePin: 'VCC',
+        mcuPin: '3V3',
+        color: '#ef4444',
+        kind: 'power',
+        liveActive: telemetry.status === 'OK',
+      });
+      edges.push({
+        id: `${alloc.component_id}-gnd`,
+        moduleId: alloc.component_id,
+        modulePin: 'GND',
+        mcuPin: 'GND',
+        color: '#64748b',
+        kind: 'power',
+        liveActive: false,
+      });
+      if (alloc.sda) {
+        pinSet.add(alloc.sda);
+        edges.push({
+          id: `${alloc.component_id}-sda`,
+          moduleId: alloc.component_id,
+          modulePin: 'SDA',
+          mcuPin: alloc.sda,
+          color: '#38bdf8',
+          kind: 'i2c',
+          liveActive: livePinsMap.has(alloc.sda) || serialLines.length > 0,
+        });
+      }
+      if (alloc.scl) {
+        pinSet.add(alloc.scl);
+        edges.push({
+          id: `${alloc.component_id}-scl`,
+          moduleId: alloc.component_id,
+          modulePin: 'SCL',
+          mcuPin: alloc.scl,
+          color: '#818cf8',
+          kind: 'i2c',
+          liveActive: livePinsMap.has(alloc.scl) || serialLines.length > 0,
+        });
+      }
+      for (const [idx, p] of (alloc.pins ?? []).entries()) {
+        pinSet.add(p);
+        edges.push({
+          id: `${alloc.component_id}-sig-${idx}`,
+          moduleId: alloc.component_id,
+          modulePin: idx === 0 ? 'SIG' : `IO${idx}`,
+          mcuPin: p,
+          color: hasHazard ? '#ef4444' : '#10b981',
+          kind: hasHazard ? 'hazard' : 'signal',
+          liveActive: livePinsMap.has(p),
+        });
+      }
+    }
+
+    // Always include live pins reported by hardware even if not in module list
+    for (const liveKey of livePinsMap.keys()) {
+      pinSet.add(liveKey);
+    }
+
+    // Pad with notable board GPIOs so the MCU looks like a real chip
+    for (const fallback of Object.keys(pins).slice(0, 10)) {
+      if (pinSet.size >= 10) break;
+      pinSet.add(fallback);
+    }
+
+    return { wires: edges, activeMcuPins: Array.from(pinSet).slice(0, 12) };
+  }, [allocations, livePinsMap, pins, serialLines.length, telemetry.status, violations]);
+
   const installMicronLink = async () => {
-    setInstallMsg('Installing MicronLink library...');
+    setStatusMsg('Installing MicronLink library...');
     const res = await fetch(`${apiBase}/api/libs/install-micronlink`, {
       method: 'POST',
       headers: authHeaders(),
@@ -118,323 +303,616 @@ export function TopologyCanvas({
     });
     const data = (await res.json()) as { ok: boolean; installed_path?: string; error?: string };
     if (data.ok) {
-      setInstallMsg(`Installed to ${projectPath}/${data.installed_path} (Ready for #include <MicronLink.h>)`);
+      setStatusMsg(`Installed to ${projectPath}/${data.installed_path}`);
       onFilesUpdated();
     } else {
-      setInstallMsg(`Error: ${data.error ?? 'failed'}`);
+      setStatusMsg(`Error: ${data.error ?? 'failed'}`);
     }
   };
+
+  const runQuickCalibration = async (sensorName: string) => {
+    const res = await fetch(`${apiBase}/api/calibration/compute`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({
+        sensor_name: sensorName,
+        unit: 'u',
+        board_id: activeBoardId,
+        points: [
+          { raw: Number(calRaw1), ref: Number(calRef1) },
+          { raw: Number(calRaw2), ref: Number(calRef2) },
+        ],
+        project_path: projectPath,
+        write_to_project: true,
+      }),
+    });
+    const data = (await res.json()) as { ok: boolean; written_to_project?: string; error?: string };
+    if (data.ok) {
+      setStatusMsg(`Calibrated ${sensorName} -> ${data.written_to_project}`);
+      onFilesUpdated();
+      await refreshTopologyData();
+    } else {
+      setStatusMsg(`Calibration error: ${data.error ?? 'failed'}`);
+    }
+  };
+
+  const activeDev = devices.find((d) => d.port === activePort);
+  const availableModules =
+    kbComponents.length > 0
+      ? kbComponents
+      : ['bme280', 'ssd1306-oled', 'dht11', 'hc-sr04', 'relay-module-5v', 'ina219', 'ina226'];
+
+  // Compute deterministic Y coordinates for modules and MCU pins
+  const svgHeight = Math.max(520, 120 + Math.max(allocations.length * 102, activeMcuPins.length * 36));
+  const mcuTop = 64;
+  const mcuHeight = Math.max(380, activeMcuPins.length * 34 + 68);
+
+  const pinYMap = new Map<string, number>();
+  activeMcuPins.forEach((pinName, idx) => {
+    pinYMap.set(pinName, mcuTop + 64 + idx * 32);
+  });
 
   const isPowerLive = telemetry.status === 'OK';
   const serialActive = serialLines.length > 0;
   const mqttActive = mqttCount > 0;
 
+  const selectedPinMeta = selectedTarget.kind === 'pin' ? pins[selectedTarget.id] : null;
+  const selectedLivePin = selectedTarget.kind === 'pin' ? livePinsMap.get(selectedTarget.id) : null;
+
   return (
-    <div className="iot-studio">
-      <div className="inline-row">
-        <strong style={{ fontSize: 12 }}>Real-Time Hardware &amp; Data-Flow Topology</strong>
-        <div style={{ flex: 1 }} />
-        <button className="btn-sm" onClick={() => void refreshMeta()}>
-          Refresh Topology
-        </button>
-        <button className="btn-accent btn-sm" onClick={() => void installMicronLink()}>
-          Install MicronLink C++ Lib
-        </button>
-      </div>
-      {installMsg && <div className="hint-text">{installMsg}</div>}
+    <div className="wb-shell">
+      {/* Left Rail: Modules, Power & Serial Connection */}
+      <aside className="wb-rail">
+        <div className="wb-section">
+          <div className="wb-section-title">
+            <span>Hardware Port</span>
+            <span className={activeDev?.is_open ? 'badge-ok' : 'badge-muted'}>
+              {activeDev?.is_open ? 'OPEN' : 'IDLE'}
+            </span>
+          </div>
+          <label className="field-label">
+            Target Board Profile
+            <select
+              className="select-input"
+              aria-label="Topology Board Profile"
+              value={activeBoardId}
+              onChange={(e) => onSelectBoard(e.target.value)}
+            >
+              {(kbBoards.length > 0 ? kbBoards : [activeBoardId]).map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="hint-text">
+            Active Port: <code>{activePort}</code> ({baudrate} bps)
+          </div>
+          <div className="inline-row">
+            <button
+              className="btn-accent flex-grow"
+              onClick={() => onOpenPort(activePort, baudrate)}
+            >
+              Open Serial
+            </button>
+            <button className="btn-sm" onClick={() => onClosePort(activePort)}>
+              Close
+            </button>
+          </div>
+        </div>
 
-      <svg
-        className="topology-svg"
-        viewBox="0 0 920 260"
-        role="img"
-        aria-label="Real-Time Hardware, Power, Calibration and Data Flow Topology"
-      >
-        {/* Animated Data-Flow Edges */}
-        <path
-          d="M 185 85 C 230 85, 230 120, 275 120"
-          fill="none"
-          stroke={isPowerLive ? '#f59e0b' : '#475569'}
-          strokeWidth="2.4"
-          strokeDasharray={isPowerLive ? '6 4' : '3 5'}
-          className={isPowerLive ? 'flow-animated' : ''}
-        />
-        <path
-          d="M 185 190 C 230 190, 230 155, 275 155"
-          fill="none"
-          stroke={calProfiles.length > 0 ? '#a855f7' : '#475569'}
-          strokeWidth="2.2"
-          strokeDasharray="5 4"
-          className={calProfiles.length > 0 ? 'flow-animated' : ''}
-        />
-        <path
-          d="M 485 130 L 560 90"
-          fill="none"
-          stroke={serialActive ? '#22c55e' : '#475569'}
-          strokeWidth="2.4"
-          strokeDasharray="6 4"
-          className={serialActive ? 'flow-animated' : ''}
-        />
-        <path
-          d="M 485 150 L 560 185"
-          fill="none"
-          stroke={mqttActive ? '#38bdf8' : '#475569'}
-          strokeWidth="2.4"
-          strokeDasharray="6 4"
-          className={mqttActive ? 'flow-animated' : ''}
-        />
-        <path
-          d="M 705 90 L 765 130"
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth="2"
-          strokeDasharray="5 4"
-          className={serialActive || mqttActive ? 'flow-animated' : ''}
-        />
-        <path
-          d="M 705 185 L 765 145"
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth="2"
-          strokeDasharray="5 4"
-          className={mqttActive ? 'flow-animated' : ''}
-        />
-
-        {/* Node 1: Power / Diagnostic Bridge */}
-        <g className="topo-node" onClick={() => setSelectedNode('power')}>
-          <rect
-            x="18"
-            y="34"
-            width="167"
-            height="92"
-            rx="10"
-            fill="#0f172a"
-            stroke={selectedNode === 'power' ? '#f59e0b' : '#334155'}
-            strokeWidth="2"
-          />
-          <text x="30" y="56" fill="#f59e0b" fontSize="11" fontWeight="700">
-            POWER / BRIDGE
-          </text>
-          {isPowerLive ? (
-            <>
-              <text x="30" y="78" fill="#e2e8f0" fontSize="12">
-                {telemetry.bus_v?.toFixed(2)} V | {telemetry.current_ma?.toFixed(1)} mA
-              </text>
-              <text x="30" y="98" fill="#94a3b8" fontSize="11">
-                Power: {telemetry.power_mw?.toFixed(1)} mW
-              </text>
-            </>
-          ) : (
-            <>
-              <text x="30" y="78" fill="#fca5a5" fontSize="10.5">
-                {telemetry.status}
-              </text>
-              <text x="30" y="98" fill="#64748b" fontSize="10">
-                INA219/INA226 Offline
-              </text>
-            </>
-          )}
-        </g>
-
-        {/* Node 2: Sensor Modules & Active Calibration */}
-        <g className="topo-node" onClick={() => setSelectedNode('calibration')}>
-          <rect
-            x="18"
-            y="142"
-            width="167"
-            height="98"
-            rx="10"
-            fill="#0f172a"
-            stroke={selectedNode === 'calibration' ? '#a855f7' : '#334155'}
-            strokeWidth="2"
-          />
-          <text x="30" y="164" fill="#c084fc" fontSize="11" fontWeight="700">
-            SENSORS &amp; CAL ({calProfiles.length})
-          </text>
-          {calProfiles.length === 0 ? (
-            <text x="30" y="190" fill="#64748b" fontSize="10">
-              No calibration saved yet
-            </text>
-          ) : (
-            calProfiles.slice(0, 2).map((c, idx) => (
-              <text key={c.id} x="30" y={188 + idx * 20} fill="#e2e8f0" fontSize="10.5">
-                {c.sensor_name} (R²={c.r_squared.toFixed(3)})
-              </text>
-            ))
-          )}
-        </g>
-
-        {/* Node 3: Active MCU + Live Pins */}
-        <g className="topo-node" onClick={() => setSelectedNode('mcu')}>
-          <rect
-            x="275"
-            y="34"
-            width="210"
-            height="206"
-            rx="12"
-            fill="#111827"
-            stroke={selectedNode === 'mcu' ? '#38bdf8' : '#3b82f6'}
-            strokeWidth="2.2"
-          />
-          <text x="290" y="58" fill="#38bdf8" fontSize="12" fontWeight="700">
-            MCU: {activeBoardId}
-          </text>
-          <text x="290" y="76" fill="#94a3b8" fontSize="10.5">
-            Port: {activePort} | Devices: {devices.length}
-          </text>
-
-          {/* Live Active Pins Grid */}
-          <text x="290" y="100" fill="#cbd5e1" fontSize="10" fontWeight="600">
-            LIVE ACTIVE PINS ({livePins.length})
-          </text>
-          {livePins.length === 0 ? (
-            <>
-              <text x="290" y="124" fill="#64748b" fontSize="10">
-                Waiting for MicronLink pin frames
-              </text>
-              <text x="290" y="142" fill="#475569" fontSize="9.5">
-                Emit via MicronLink.reportPinState()
-              </text>
-            </>
-          ) : (
-            livePins.slice(0, 6).map((p, idx) => {
-              const col = idx % 2;
-              const row = Math.floor(idx / 2);
-              const px = 290 + col * 92;
-              const py = 112 + row * 38;
-              const isHigh = p.val > 0;
+        <div className="wb-section">
+          <div className="wb-section-title">
+            <span>Active Circuit Modules</span>
+            <span className="badge-muted">{selectedModules.length}</span>
+          </div>
+          <div className="stack-col" style={{ gap: 6 }}>
+            {availableModules.map((cid) => {
+              const active = selectedModules.includes(cid);
               return (
-                <g
-                  key={p.gpio}
-                  className="topo-node"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedPin(p);
-                    setSelectedNode('pin');
-                  }}
+                <button
+                  key={cid}
+                  type="button"
+                  className={`module-chip ${active ? 'is-active' : ''}`}
+                  onClick={() => toggleModule(cid)}
                 >
-                  <rect
-                    x={px}
-                    y={py}
-                    width="84"
-                    height="30"
-                    rx="6"
-                    fill={isHigh ? 'rgba(34,197,94,0.2)' : 'rgba(100,116,139,0.2)'}
-                    stroke={isHigh ? '#22c55e' : '#64748b'}
-                    strokeWidth="1.4"
+                  <span>{cid}</span>
+                  <span className={active ? 'badge-ok' : 'badge-muted'}>
+                    {active ? 'WIRED' : '+ ADD'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="wb-section">
+          <div className="wb-section-title">
+            <span>Power &amp; Safety</span>
+            <span className={violations.length === 0 ? 'badge-ok' : 'badge-warn'}>
+              {violations.length === 0 ? 'SAFE' : `${violations.length} WARN`}
+            </span>
+          </div>
+          <div className="hint-text tabular-nums">
+            Est. Peak Current Budget: <strong>{estimatedMa.toFixed(1)} mA</strong> / 500 mA USB
+          </div>
+          {isPowerLive ? (
+            <div className="hint-text tabular-nums">
+              Live Bridge: <strong>{telemetry.bus_v?.toFixed(2)}V</strong> /{' '}
+              <strong>{telemetry.current_ma?.toFixed(1)}mA</strong> /{' '}
+              <strong>{telemetry.power_mw?.toFixed(1)}mW</strong>
+            </div>
+          ) : (
+            <div className="hint-text">
+              Status: <code>{telemetry.status}</code> (connect INA219/INA226 bridge for live rail readings).
+            </div>
+          )}
+          {violations.map((v, i) => (
+            <div key={i} className="diag-item">
+              <strong>[{v.severity}]</strong> {v.message}
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      {/* Center Interactive Hardware Schematic Canvas */}
+      <section className="wb-canvas-area">
+        <div className="wb-canvas-header">
+          <div className="inline-row">
+            <strong style={{ fontSize: 13 }}>Interactive Circuit, Pinout &amp; Data-Flow Schematic</strong>
+            <span className="badge-muted">{wires.length} wires</span>
+            <span className="badge-ok">{livePinsMap.size} live pins</span>
+          </div>
+          <div className="inline-row">
+            {statusMsg && <span className="hint-text">{statusMsg}</span>}
+            <button className="btn-sm" onClick={() => setZoom((z) => Math.max(0.75, z - 0.15))}>
+              -
+            </button>
+            <span className="hint-text tabular-nums">{Math.round(zoom * 100)}%</span>
+            <button className="btn-sm" onClick={() => setZoom((z) => Math.min(1.3, z + 0.15))}>
+              +
+            </button>
+            <button className="btn-sm" onClick={() => void refreshTopologyData()}>
+              Refresh
+            </button>
+            <button className="btn-accent" onClick={() => void installMicronLink()}>
+              Install MicronLink Lib
+            </button>
+          </div>
+        </div>
+
+        <div className="topology-svg-wrap">
+          <svg
+            className="topology-svg"
+            style={{ transform: `scale(${zoom})`, transformOrigin: 'center top' }}
+            viewBox={`0 0 1120 ${svgHeight}`}
+            role="img"
+            aria-label="Interactive Hardware Schematic, Active Pins, Power Rail, Calibration and Data Flow"
+          >
+            {/* Column Headers */}
+            <text x="36" y="34" fill="#64748b" fontSize="11" fontWeight="700">
+              1. MODULES &amp; SENSOR CALIBRATION
+            </text>
+            <text x="410" y="34" fill="#64748b" fontSize="11" fontWeight="700">
+              2. ACTIVE MCU &amp; LIVE PINOUT
+            </text>
+            <text x="820" y="34" fill="#64748b" fontSize="11" fontWeight="700">
+              3. DATA PIPELINE &amp; STORAGE
+            </text>
+
+            {/* Curved Wires: Module -> MCU Pin */}
+            {wires.map((w) => {
+              const modIdx = allocations.findIndex((a) => a.component_id === w.moduleId);
+              if (modIdx < 0) return null;
+              const startX = 282;
+              const pinOffset =
+                w.modulePin === 'VCC'
+                  ? 22
+                  : w.modulePin === 'GND'
+                    ? 34
+                    : w.modulePin === 'SDA'
+                      ? 50
+                      : w.modulePin === 'SCL'
+                        ? 64
+                        : 52;
+              const startY = 64 + modIdx * 102 + pinOffset;
+              const endX = 412;
+              const endY = pinYMap.get(w.mcuPin) ?? mcuTop + 80;
+              const midX = (startX + endX) / 2;
+              return (
+                <g key={w.id}>
+                  <path
+                    d={`M ${startX} ${startY} C ${midX} ${startY}, ${midX} ${endY}, ${endX} ${endY}`}
+                    fill="none"
+                    stroke={w.color}
+                    strokeWidth={w.liveActive ? '2.8' : '2'}
+                    strokeOpacity={w.liveActive ? '1' : '0.72'}
+                    strokeDasharray={w.kind === 'hazard' ? '6 4' : w.liveActive ? '8 4' : undefined}
+                    className={w.liveActive ? 'flow-animated' : ''}
                   />
-                  <text x={px + 7} y={py + 13} fill="#f8fafc" fontSize="9.5" fontWeight="700">
-                    GPIO{p.gpio} [{p.mode}]
-                  </text>
-                  <text x={px + 7} y={py + 25} fill="#cbd5e1" fontSize="9">
-                    val: {p.val}
-                  </text>
+                  <circle cx={startX} cy={startY} r="3.5" fill={w.color} />
+                  <circle cx={endX} cy={endY} r="3.5" fill={w.color} />
                 </g>
               );
-            })
+            })}
+
+            {/* Data Flow Wires: MCU -> Pipeline */}
+            <path
+              d={`M 716 ${mcuTop + 95} C 768 ${mcuTop + 95}, 768 118, 820 118`}
+              fill="none"
+              stroke={serialActive ? '#10b981' : '#334155'}
+              strokeWidth="2.4"
+              strokeDasharray="6 4"
+              className={serialActive ? 'flow-animated' : ''}
+            />
+            <path
+              d={`M 716 ${mcuTop + 175} C 768 ${mcuTop + 175}, 768 232, 820 232`}
+              fill="none"
+              stroke={mqttActive ? '#38bdf8' : '#334155'}
+              strokeWidth="2.4"
+              strokeDasharray="6 4"
+              className={mqttActive ? 'flow-animated' : ''}
+            />
+            <path
+              d={`M 716 ${mcuTop + 255} C 768 ${mcuTop + 255}, 768 346, 820 346`}
+              fill="none"
+              stroke={isPowerLive ? '#f59e0b' : '#334155'}
+              strokeWidth="2.4"
+              strokeDasharray="6 4"
+              className={isPowerLive ? 'flow-animated' : ''}
+            />
+
+            {/* Column 1: Connected Modules with Calibration Overlays */}
+            {allocations.map((alloc, idx) => {
+              const y = 64 + idx * 102;
+              const matchedCal = calProfiles.find(
+                (c) =>
+                  c.sensor_name.toLowerCase().includes(alloc.component_id.toLowerCase()) ||
+                  (alloc.component_id === 'ina219' && c.sensor_name.toLowerCase().includes('adc')),
+              );
+              const isSel = selectedTarget.kind === 'module' && selectedTarget.id === alloc.component_id;
+              return (
+                <g
+                  key={alloc.component_id}
+                  className="topo-node"
+                  onClick={() => setSelectedTarget({ kind: 'module', id: alloc.component_id })}
+                >
+                  <rect
+                    x="36"
+                    y={y}
+                    width="246"
+                    height="86"
+                    rx="10"
+                    fill="#0f172a"
+                    stroke={isSel ? '#38bdf8' : '#25344f'}
+                    strokeWidth={isSel ? '2.2' : '1.5'}
+                  />
+                  <text x="50" y={y + 24} fill="#f1f5f9" fontSize="12.5" fontWeight="700">
+                    {alloc.component_id.toUpperCase()}
+                  </text>
+                  <text x="50" y={y + 42} fill="#94a3b8" fontSize="10.5">
+                    Bus: {alloc.protocol} {alloc.i2c_address ? `(${alloc.i2c_address})` : ''}
+                  </text>
+                  <text x="50" y={y + 60} fill="#7dd3fc" fontSize="10">
+                    Pins:{' '}
+                    {[alloc.sda && `SDA:${alloc.sda}`, alloc.scl && `SCL:${alloc.scl}`, ...(alloc.pins ?? [])]
+                      .filter(Boolean)
+                      .join(', ') || 'PWR'}
+                  </text>
+                  {matchedCal && (
+                    <text x="50" y={y + 76} fill="#6ee7b7" fontSize="9.5" fontFamily="var(--font-mono)">
+                      CAL: y={matchedCal.slope.toFixed(4)}x{' '}
+                      {matchedCal.offset >= 0
+                        ? `+ ${matchedCal.offset.toFixed(4)}`
+                        : `- ${Math.abs(matchedCal.offset).toFixed(4)}`}{' '}
+                      (R²={matchedCal.r_squared.toFixed(3)})
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Column 2: Active MCU Package & Physical Pins */}
+            <g className="topo-node" onClick={() => setSelectedTarget({ kind: 'mcu', id: activeBoardId })}>
+              <rect
+                x="412"
+                y={mcuTop}
+                width="304"
+                height={mcuHeight}
+                rx="14"
+                fill="#0d1526"
+                stroke={selectedTarget.kind === 'mcu' ? '#38bdf8' : '#2c4166'}
+                strokeWidth="2.2"
+              />
+              <text x="430" y={mcuTop + 26} fill="#38bdf8" fontSize="13.5" fontWeight="700">
+                {activeBoardId}
+              </text>
+              <text x="430" y={mcuTop + 44} fill="#94a3b8" fontSize="11">
+                Port: {activePort} | Active Wires: {wires.length}
+              </text>
+
+              {activeMcuPins.map((pinName) => {
+                const py = pinYMap.get(pinName) ?? mcuTop + 64;
+                const pinWires = wires.filter((w) => w.mcuPin === pinName);
+                const wireMatch = pinWires[0];
+                const live = livePinsMap.get(pinName);
+                const meta = pins[pinName];
+                const isSel = selectedTarget.kind === 'pin' && selectedTarget.id === pinName;
+                const badgeColor = live
+                  ? live.val > 0
+                    ? '#10b981'
+                    : '#64748b'
+                  : wireMatch
+                    ? wireMatch.color
+                    : '#334155';
+
+                const pinStatusText = live
+                  ? `LIVE ${live.mode}=${live.val}`
+                  : pinWires.length > 1
+                    ? `SHARED BUS (${pinWires.length} modules)`
+                    : wireMatch
+                      ? `-> ${wireMatch.moduleId}.${wireMatch.modulePin}`
+                      : meta?.strapping
+                        ? 'STRAPPING'
+                        : meta?.input_only
+                          ? 'INPUT-ONLY'
+                          : 'AVAILABLE';
+
+                return (
+                  <g
+                    key={pinName}
+                    className="topo-node"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedTarget({ kind: 'pin', id: pinName });
+                    }}
+                  >
+                    <rect
+                      x="426"
+                      y={py - 12}
+                      width="276"
+                      height="24"
+                      rx="5"
+                      fill={isSel ? 'rgba(56,189,248,0.18)' : '#111c33'}
+                      stroke={isSel ? '#38bdf8' : badgeColor}
+                      strokeWidth={live || wireMatch ? '1.4' : '0.8'}
+                    />
+                    <circle cx="438" cy={py} r="4" fill={badgeColor} />
+                    <text x="448" y={py + 4} fill="#f8fafc" fontSize="10.5" fontWeight="600">
+                      {pinName}
+                    </text>
+                    <text x="526" y={py + 4} fill="#94a3b8" fontSize="9.5">
+                      {pinStatusText}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+
+            {/* Column 3: Live Data Pipeline Nodes */}
+            <g className="topo-node" onClick={() => setSelectedTarget({ kind: 'pipeline', id: 'serial' })}>
+              <rect
+                x="820"
+                y="72"
+                width="264"
+                height="92"
+                rx="10"
+                fill="#0f172a"
+                stroke={serialActive ? '#10b981' : '#25344f'}
+                strokeWidth="1.8"
+              />
+              <text x="836" y="98" fill="#10b981" fontSize="12" fontWeight="700">
+                SERIAL MULTIPLEXER
+              </text>
+              <text x="836" y="120" fill="#e2e8f0" fontSize="11.5">
+                Buffered Lines: {serialLines.length}
+              </text>
+              <text x="836" y="140" fill="#94a3b8" fontSize="10.5">
+                Auto-release COM lock during esptool flash
+              </text>
+            </g>
+
+            <g className="topo-node" onClick={() => setSelectedTarget({ kind: 'pipeline', id: 'mqtt' })}>
+              <rect
+                x="820"
+                y="186"
+                width="264"
+                height="92"
+                rx="10"
+                fill="#0f172a"
+                stroke={mqttActive ? '#38bdf8' : '#25344f'}
+                strokeWidth="1.8"
+              />
+              <text x="836" y="212" fill="#38bdf8" fontSize="12" fontWeight="700">
+                LOCAL MQTT &amp; SQLITE WAL
+              </text>
+              <text x="836" y="234" fill="#e2e8f0" fontSize="11.5">
+                MQTT Messages: {mqttCount} | DB Rows: {dbRows}
+              </text>
+              <text x="836" y="254" fill="#94a3b8" fontSize="10.5">
+                Topic Namespace + Calibration Profiles ({calProfiles.length})
+              </text>
+            </g>
+
+            <g className="topo-node" onClick={() => setSelectedTarget({ kind: 'power', id: 'bridge' })}>
+              <rect
+                x="820"
+                y="300"
+                width="264"
+                height="96"
+                rx="10"
+                fill="#0f172a"
+                stroke={isPowerLive ? '#f59e0b' : '#25344f'}
+                strokeWidth="1.8"
+              />
+              <text x="836" y="326" fill="#f59e0b" fontSize="12" fontWeight="700">
+                ELECTRICAL DIAGNOSTIC BRIDGE
+              </text>
+              <div className="hint-text tabular-nums">
+            Est. Peak Current Budget: <strong>{estimatedMa.toFixed(1)} mA</strong> / 500 mA USB
+          </div>
+          {isPowerLive ? (
+                <>
+                  <text x="836" y="348" fill="#f8fafc" fontSize="12">
+                    {telemetry.bus_v?.toFixed(2)} V | {telemetry.current_ma?.toFixed(1)} mA
+                  </text>
+                  <text x="836" y="368" fill="#94a3b8" fontSize="10.5">
+                    Power: {telemetry.power_mw?.toFixed(1)} mW (INA219/INA226)
+                  </text>
+                </>
+              ) : (
+                <>
+                  <text x="836" y="348" fill="#fca5a5" fontSize="11">
+                    {telemetry.status}
+                  </text>
+                  <text x="836" y="368" fill="#64748b" fontSize="10.5">
+                    No bridge attached — values not simulated
+                  </text>
+                </>
+              )}
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      {/* Right Inspector: Selected Pin / Module / Inline Calibration */}
+      <aside className="wb-inspector">
+        <div className="wb-section">
+          <div className="wb-section-title">
+            <span>Node &amp; Pin Inspector</span>
+            <span className="vpin-tag">{selectedTarget.kind.toUpperCase()}</span>
+          </div>
+          <strong style={{ fontSize: 14 }}>{selectedTarget.id}</strong>
+
+          {selectedTarget.kind === 'pin' && (
+            <div className="stack-col">
+              {selectedPinMeta ? (
+                <div className="hint-text">
+                  Functions: <code>{selectedPinMeta.functions.join(', ')}</code>
+                  {selectedPinMeta.strapping && <div className="badge-warn">Strapping Pin</div>}
+                  {selectedPinMeta.input_only && <div className="badge-warn">Input-Only Pin</div>}
+                  {selectedPinMeta.note && <div>Note: {selectedPinMeta.note}</div>}
+                </div>
+              ) : (
+                <div className="hint-text">Power / Hardware rail pin.</div>
+              )}
+
+              {selectedLivePin && (
+                <div className="badge-ok">
+                  Live Hardware State: {selectedLivePin.mode} = {selectedLivePin.val}
+                </div>
+              )}
+
+              {selectedTarget.id.startsWith('GPIO') && (
+                <div className="inline-row">
+                  <button
+                    className="btn-accent flex-grow"
+                    onClick={() =>
+                      onSendSerial(activePort, `ML:V${selectedTarget.id.replace('GPIO', '')}=1`)
+                    }
+                  >
+                    Send HIGH (1)
+                  </button>
+                  <button
+                    className="btn-sm flex-grow"
+                    onClick={() =>
+                      onSendSerial(activePort, `ML:V${selectedTarget.id.replace('GPIO', '')}=0`)
+                    }
+                  >
+                    Send LOW (0)
+                  </button>
+                </div>
+              )}
+            </div>
           )}
-        </g>
 
-        {/* Node 4: Serial Multiplexer */}
-        <g className="topo-node" onClick={() => setSelectedNode('serial')}>
-          <rect
-            x="560"
-            y="42"
-            width="145"
-            height="86"
-            rx="10"
-            fill="#0f172a"
-            stroke={selectedNode === 'serial' ? '#22c55e' : '#334155'}
-            strokeWidth="2"
-          />
-          <text x="572" y="64" fill="#22c55e" fontSize="11" fontWeight="700">
-            SERIAL MUX
-          </text>
-          <text x="572" y="86" fill="#e2e8f0" fontSize="11">
-            Lines: {serialLines.length}
-          </text>
-          <text x="572" y="106" fill="#94a3b8" fontSize="10">
-            Single-Owner Lock
-          </text>
-        </g>
+          {selectedTarget.kind === 'module' && (
+            <div className="stack-col">
+              <div className="hint-text">
+                Quick 2-Point Calibration for <code>{selectedTarget.id}</code> (writes{' '}
+                <code>include/calibration_*.h</code> directly to <code>{projectPath}</code>):
+              </div>
+              <div className="inline-row">
+                <label className="field-label flex-grow">
+                  Raw Pt 1
+                  <input
+                    className="text-input"
+                    value={calRaw1}
+                    onChange={(e) => setCalRaw1(e.target.value)}
+                  />
+                </label>
+                <label className="field-label flex-grow">
+                  Ref Pt 1
+                  <input
+                    className="text-input"
+                    value={calRef1}
+                    onChange={(e) => setCalRef1(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="inline-row">
+                <label className="field-label flex-grow">
+                  Raw Pt 2
+                  <input
+                    className="text-input"
+                    value={calRaw2}
+                    onChange={(e) => setCalRaw2(e.target.value)}
+                  />
+                </label>
+                <label className="field-label flex-grow">
+                  Ref Pt 2
+                  <input
+                    className="text-input"
+                    value={calRef2}
+                    onChange={(e) => setCalRef2(e.target.value)}
+                  />
+                </label>
+              </div>
+              <button
+                className="btn-accent"
+                onClick={() => void runQuickCalibration(selectedTarget.id)}
+              >
+                Compute &amp; Export Calibration Header
+              </button>
+            </div>
+          )}
 
-        {/* Node 5: MQTT Hub */}
-        <g className="topo-node" onClick={() => setSelectedNode('mqtt')}>
-          <rect
-            x="560"
-            y="148"
-            width="145"
-            height="86"
-            rx="10"
-            fill="#0f172a"
-            stroke={selectedNode === 'mqtt' ? '#38bdf8' : '#334155'}
-            strokeWidth="2"
-          />
-          <text x="572" y="170" fill="#38bdf8" fontSize="11" fontWeight="700">
-            MQTT HUB
-          </text>
-          <text x="572" y="192" fill="#e2e8f0" fontSize="11">
-            Msgs: {mqttCount}
-          </text>
-          <text x="572" y="212" fill="#94a3b8" fontSize="10">
-            Embedded Broker
-          </text>
-        </g>
+          {selectedTarget.kind !== 'pin' && selectedTarget.kind !== 'module' && (
+            <div className="hint-text">
+              Click any <strong>Module</strong> on the left to calibrate it, or click any{' '}
+              <strong>GPIO Pin</strong> on the MCU chip to inspect datasheet constraints and toggle its
+              live state.
+            </div>
+          )}
+        </div>
 
-        {/* Node 6: SQLite WAL & Custom Controller */}
-        <g className="topo-node" onClick={() => setSelectedNode('db')}>
-          <rect
-            x="765"
-            y="84"
-            width="140"
-            height="108"
-            rx="10"
-            fill="#0f172a"
-            stroke={selectedNode === 'db' ? '#60a5fa' : '#334155'}
-            strokeWidth="2"
-          />
-          <text x="777" y="108" fill="#60a5fa" fontSize="11" fontWeight="700">
-            SQLITE &amp; UI
-          </text>
-          <text x="777" y="132" fill="#e2e8f0" fontSize="11">
-            Records: {dbRows}
-          </text>
-          <text x="777" y="154" fill="#94a3b8" fontSize="10">
-            WAL + Controller
-          </text>
-          <text x="777" y="172" fill="#94a3b8" fontSize="10">
-            Local Storage
-          </text>
-        </g>
-      </svg>
-
-      {/* Interactive Inspector Footer */}
-      <div className="topo-inspector">
-        {selectedNode === 'pin' && selectedPin ? (
-          <div className="inline-row">
-            <span>
-              <strong>GPIO{selectedPin.gpio}</strong> ({selectedPin.mode}) ={' '}
-              <code>{selectedPin.val}</code> on <code>{selectedPin.device}</code>
-            </span>
-            <button
-              className="btn-sm"
-              onClick={() => onSendSerial(activePort, `ML:V${selectedPin.gpio}=1`)}
-            >
-              Send HIGH (1)
-            </button>
-            <button
-              className="btn-sm"
-              onClick={() => onSendSerial(activePort, `ML:V${selectedPin.gpio}=0`)}
-            >
-              Send LOW (0)
-            </button>
+        <div className="wb-section flex-grow">
+          <div className="wb-section-title">
+            <span>Active Wiring Netlist</span>
+            <span className="badge-muted">{wires.length}</span>
           </div>
-        ) : (
-          <div className="hint-text">
-            Selected Node: <strong>{selectedNode.toUpperCase()}</strong> | Active Project:{' '}
-            <code>{projectPath}</code> | Klik node atau pin aktif pada kanvas untuk inspeksi &amp; kontrol langsung.
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>MCU Pin</th>
+                  <th>Module Pin</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wires.map((w) => (
+                  <tr key={w.id}>
+                    <td>{w.mcuPin}</td>
+                    <td>
+                      {w.moduleId}.{w.modulePin}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
-      </div>
+        </div>
+      </aside>
     </div>
   );
 }

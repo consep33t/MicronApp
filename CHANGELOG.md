@@ -2,6 +2,14 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.1.0] - 2026-12-06
+### Changed & Fixed
+- **Unified Workbench Design System & Typography (`index.html`, `styles.css`)**: Added Google Fonts pairing (`IBM Plex Sans` + `JetBrains Mono` with `tabular-nums` & Monaco ligatures), Golden Ratio (`phi = 1.618`) & Fibonacci spacing scale, custom-styled buttons/inputs/toggles/sliders/data tables, and visual topbar dividers.
+- **Full-Page `/controller` Workbench (`EnterpriseController.tsx`)**: Rebuilt into a 3-column workbench (Left Hardware Link + 10-widget Palette + MicronLink C++ Lib installer; Center 12-column dot-grid canvas with 1x/2x cards, 5-preset PWM controls, Default Kit restore; Right live Widget Properties Inspector with Calibration Profile binding & Serial packet tail).
+- **Full-Page `/topology` Interactive Schematic (`TopologyCanvas.tsx`)**: Fixed `/api/wiring/recommend` (`component_ids`) and `/api/wiring/validate` (`connections` / `hazards` / `total_estimated_ma`) API integration; added Board Profile selector, Common GND wires, Shared Bus indicators, formatted calibration equations (`4` decimals), live datasheet current budget, and inline 2-point sensor calibration.
+- **Full-Page `/lab` Polish (`IotStackStudio.tsx`, `CalibrationExperimentLab.tsx`)**: Upgraded SQLite query viewer to styled HTML data tables, grouped table/CSV pills, added calibration input column headers, and added gridded SVG linear regression plot with axis labels.
+- **End-to-End Integration Test (`tests/test_e2e_all_features.py`)**: Added full-route HTTP API E2E suite verifying all 16 automated tests.
+
 ## [2.0.1] - 2026-12-06
 ### Changed
 - **Full-Page Multi-Tab Browser Routing**: Added standalone full-screen URL routes (`/controller`, `/topology`, `/lab`) with `↗ Controller`, `↗ Topology`, and `↗ IoT & Lab` new-tab links (`target="_blank"`) in the IDE topbar so users can open the custom controller, hardware topology, and lab workspaces in dedicated browser tabs.

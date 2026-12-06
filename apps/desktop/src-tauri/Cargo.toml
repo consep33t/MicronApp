@@ -1,6 +1,6 @@
 [package]
 name = "micron-desktop"
-version = "2.0.1"
+version = "2.1.0"
 description = "Tauri v2 Desktop Shell for micronApp AI IoT Desktop IDE"
 authors = ["Consep33t"]
 license = "MIT"

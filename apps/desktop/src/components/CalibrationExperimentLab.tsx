@@ -254,6 +254,11 @@ export function CalibrationExperimentLab({
           </div>
           {captureNote && <div className="hint-text">{captureNote}</div>}
 
+          <div className="cal-col-head">
+            <span>Raw Sensor Reading (X)</span>
+            <span>Reference Value ({unit || 'Y'})</span>
+            <span />
+          </div>
           <div className="vpin-list">
             {points.map((pt, idx) => (
               <div key={idx} className="inline-row">
@@ -302,11 +307,78 @@ export function CalibrationExperimentLab({
                 <div className="badge-danger">{calResult.error}</div>
               ) : (
                 <>
-                  <div className="hint-text">
-                    slope=<strong>{calResult.slope}</strong> | offset=<strong>{calResult.offset}</strong> | R²=
-                    <strong>{calResult.r_squared}</strong> | maxErr={calResult.max_abs_error}
-                    {calResult.written_to_project && ` | Saved: ${calResult.written_to_project}`}
+                  <div className="inline-row">
+                    <span className="badge-ok">slope = {calResult.slope}</span>
+                    <span className="badge-ok">offset = {calResult.offset}</span>
+                    <span className="badge-ok">R² = {calResult.r_squared}</span>
+                    <span className="badge-muted">maxErr = {calResult.max_abs_error}</span>
+                    {calResult.written_to_project && (
+                      <span className="hint-text">Saved: <code>{calResult.written_to_project}</code></span>
+                    )}
                   </div>
+                  <svg viewBox="0 0 400 140" className="telemetry-spark" style={{ height: 140 }}>
+                    {(() => {
+                      const pts = points
+                        .map((p) => ({ x: Number(p.raw), y: Number(p.ref) }))
+                        .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+                      if (pts.length < 2) return null;
+                      const minX = Math.min(...pts.map((p) => p.x));
+                      const maxX = Math.max(...pts.map((p) => p.x));
+                      const minY = Math.min(...pts.map((p) => p.y));
+                      const maxY = Math.max(...pts.map((p) => p.y));
+                      const spanX = maxX - minX || 1;
+                      const spanY = maxY - minY || 1;
+                      const mapX = (x: number) => 48 + ((x - minX) / spanX) * 326;
+                      const mapY = (y: number) => 110 - ((y - minY) / spanY) * 86;
+                      const y1 = (calResult.slope ?? 1) * minX + (calResult.offset ?? 0);
+                      const y2 = (calResult.slope ?? 1) * maxX + (calResult.offset ?? 0);
+                      return (
+                        <>
+                          {/* Axis & Gridlines */}
+                          <line x1="48" y1="24" x2="48" y2="110" stroke="#24334d" strokeWidth="1" />
+                          <line x1="48" y1="110" x2="374" y2="110" stroke="#24334d" strokeWidth="1" />
+                          <line x1="48" y1="67" x2="374" y2="67" stroke="#162033" strokeDasharray="3 3" />
+                          <line x1="211" y1="24" x2="211" y2="110" stroke="#162033" strokeDasharray="3 3" />
+                          {/* Tick Labels */}
+                          <text x="42" y="28" textAnchor="end" fill="#64748b" fontSize="9.5">
+                            {maxY.toFixed(2)}
+                          </text>
+                          <text x="42" y="113" textAnchor="end" fill="#64748b" fontSize="9.5">
+                            {minY.toFixed(2)}
+                          </text>
+                          <text x="48" y="126" textAnchor="start" fill="#64748b" fontSize="9.5">
+                            Raw: {minX}
+                          </text>
+                          <text x="374" y="126" textAnchor="end" fill="#64748b" fontSize="9.5">
+                            Raw: {maxX}
+                          </text>
+                          <text x="211" y="14" textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+                            Linear Regression Fit ({unit})
+                          </text>
+                          {/* Fitted Line & Measured Points */}
+                          <line
+                            x1={mapX(minX)}
+                            y1={mapY(y1)}
+                            x2={mapX(maxX)}
+                            y2={mapY(y2)}
+                            stroke="#38bdf8"
+                            strokeWidth="2"
+                          />
+                          {pts.map((p, i) => (
+                            <circle
+                              key={i}
+                              cx={mapX(p.x)}
+                              cy={mapY(p.y)}
+                              r="4.5"
+                              fill="#10b981"
+                              stroke="#070b14"
+                              strokeWidth="1.5"
+                            />
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
                   <pre className="build-viewport">{calResult.header_code}</pre>
                 </>
               )}

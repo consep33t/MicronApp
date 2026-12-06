@@ -466,7 +466,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.0.1", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.1.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:

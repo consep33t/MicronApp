@@ -409,17 +409,34 @@ export function IotStackStudio({
               {!queryResult.ok ? (
                 <div className="badge-danger">{queryResult.error}</div>
               ) : (
-                <pre className="build-viewport">
-                  {JSON.stringify(
-                    {
-                      row_count: queryResult.row_count,
-                      columns: queryResult.columns,
-                      rows: queryResult.rows,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
+                <div className="data-table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        {(queryResult.columns ?? []).map((col) => (
+                          <th key={col}>{col}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(queryResult.rows ?? []).length === 0 ? (
+                        <tr>
+                          <td colSpan={Math.max(1, (queryResult.columns ?? []).length)}>
+                            0 rows returned.
+                          </td>
+                        </tr>
+                      ) : (
+                        (queryResult.rows ?? []).map((row, rIdx) => (
+                          <tr key={rIdx}>
+                            {row.map((cell, cIdx) => (
+                              <td key={cIdx}>{cell === null ? 'NULL' : String(cell)}</td>
+                            ))}
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           )}

@@ -16,7 +16,7 @@ import { WiringAssistant } from './components/WiringAssistant';
 import { useEngineSocket } from './hooks/useEngineSocket';
 import type { BoardPinMeta, ChipDetectInfo, ConnectedDevice } from './types';
 
-type ConsoleTab = 'serial' | 'plotter' | 'build' | 'mqtt' | 'topology' | 'enterprise' | 'lab' | 'agent';
+type ConsoleTab = 'serial' | 'plotter' | 'build' | 'agent';
 type SidebarTab = 'explorer' | 'libraries' | 'boards' | 'wiring';
 
 const STANDARD_BAUDRATES = [
@@ -400,9 +400,13 @@ export function App() {
               sessionToken={sessionToken}
               projectPath={projectPath}
               activePort={activePort}
+              baudrate={baudrate}
               devices={devices}
               telemetry={telemetry}
               serialLines={serialLines.map((s) => s.line)}
+              onOpenPort={(port, baud) => sendCommand({ action: 'SERIAL_OPEN', port, baudrate: baud })}
+              onClosePort={(port) => sendCommand({ action: 'SERIAL_CLOSE', port })}
+              onResetBoard={(port) => sendCommand({ action: 'BOARD_RESET', port, mode: 'normal' })}
               onSendSerial={(port, payload) =>
                 sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
               }
@@ -417,10 +421,17 @@ export function App() {
               projectPath={projectPath}
               activeBoardId={activeBoardId}
               activePort={activePort}
+              baudrate={baudrate}
+              kbBoards={kbBoards}
+              kbComponents={kbComponents}
+              pins={pins}
               devices={devices}
               telemetry={telemetry}
               serialLines={serialLines.map((s) => s.line)}
               mqttCount={mqttMessages.length}
+              onSelectBoard={(boardId) => void loadPinout(boardId)}
+              onOpenPort={(port, baud) => sendCommand({ action: 'SERIAL_OPEN', port, baudrate: baud })}
+              onClosePort={(port) => sendCommand({ action: 'SERIAL_CLOSE', port })}
               onSendSerial={(port, payload) =>
                 sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
               }
@@ -486,6 +497,7 @@ export function App() {
           >
             ↗ IoT &amp; Lab
           </a>
+          <span className="topbar-sep" aria-hidden="true" />
           <button type="button" onClick={() => void handleSave()} disabled={Boolean(busyAction)}>
             Save
           </button>
@@ -507,6 +519,7 @@ export function App() {
           <button type="button" onClick={() => void handleFlash()} disabled={Boolean(busyAction)}>
             Flash ({activePort})
           </button>
+          <span className="topbar-sep" aria-hidden="true" />
           <button
             type="button"
             className="btn-ghost"
@@ -783,7 +796,10 @@ export function App() {
                   theme="vs-dark"
                   options={{
                     minimap: { enabled: false },
-                    fontSize: 13,
+                    fontSize: 13.5,
+                    lineHeight: 22,
+                    fontFamily: "'JetBrains Mono', ui-monospace, Consolas, monospace",
+                    fontLigatures: true,
                     automaticLayout: true,
                   }}
                 />
@@ -832,38 +848,10 @@ export function App() {
               </button>
               <button
                 type="button"
-                className={activeTab === 'mqtt' ? 'tab-active' : ''}
-                onClick={() => setActiveTab('mqtt')}
-              >
-                IoT &amp; DB Studio ({mqttMessages.length})
-              </button>
-              <button
-                type="button"
-                className={activeTab === 'topology' ? 'tab-active' : ''}
-                onClick={() => setActiveTab('topology')}
-              >
-                Live Topology
-              </button>
-              <button
-                type="button"
-                className={activeTab === 'enterprise' ? 'tab-active' : ''}
-                onClick={() => setActiveTab('enterprise')}
-              >
-                MicronLink Controller
-              </button>
-              <button
-                type="button"
-                className={activeTab === 'lab' ? 'tab-active' : ''}
-                onClick={() => setActiveTab('lab')}
-              >
-                Calibration &amp; AI Lab
-              </button>
-              <button
-                type="button"
                 className={activeTab === 'agent' ? 'tab-active' : ''}
                 onClick={() => setActiveTab('agent')}
               >
-                AI Chat & Terminal
+                AI Chat &amp; Terminal
               </button>
               <div style={{ flex: 1 }} />
               <button type="button" title="Quick Command Palette (Ctrl+K)" onClick={() => setCmdOpen(true)}>
@@ -912,63 +900,6 @@ export function App() {
                   <pre className="build-pre">{buildLog.raw_log}</pre>
                 )}
               </div>
-            )}
-
-            {activeTab === 'mqtt' && (
-              <IotStackStudio
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activeBoardId={activeBoardId}
-                mqttMessages={mqttMessages}
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
-            )}
-
-            {activeTab === 'topology' && (
-              <TopologyCanvas
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activeBoardId={activeBoardId}
-                activePort={activePort}
-                devices={devices}
-                telemetry={telemetry}
-                serialLines={serialLines.map((s) => s.line)}
-                mqttCount={mqttMessages.length}
-                onSendSerial={(port, payload) =>
-                  sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
-                }
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
-            )}
-
-            {activeTab === 'enterprise' && (
-              <EnterpriseController
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activePort={activePort}
-                devices={devices}
-                telemetry={telemetry}
-                serialLines={serialLines.map((s) => s.line)}
-                onSendSerial={(port, payload) =>
-                  sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
-                }
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
-            )}
-
-            {activeTab === 'lab' && (
-              <CalibrationExperimentLab
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activeBoardId={activeBoardId}
-                activePort={activePort}
-                serialLines={serialLines.map((s) => s.line)}
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
             )}
 
             {activeTab === 'agent' && (
@@ -1025,10 +956,18 @@ export function App() {
             />
             <div className="cmd-palette-list">
               {[
-                { label: 'Live Topology & Pin Data Flow', run: () => setActiveTab('topology') },
-                { label: 'MicronLink Controller Dashboard', run: () => setActiveTab('enterprise') },
-                { label: 'IoT & DB Studio (MQTT / Blynk / SQLite)', run: () => setActiveTab('mqtt') },
-                { label: 'Calibration & AI Trial-Error Lab', run: () => setActiveTab('lab') },
+                {
+                  label: 'Open Live Hardware Topology (New Tab)',
+                  run: () => window.open(buildTabUrl('/topology'), '_blank', 'noopener,noreferrer'),
+                },
+                {
+                  label: 'Open MicronLink Controller Dashboard (New Tab)',
+                  run: () => window.open(buildTabUrl('/controller'), '_blank', 'noopener,noreferrer'),
+                },
+                {
+                  label: 'Open IoT Stack, Calibration & Trial-Error Lab (New Tab)',
+                  run: () => window.open(buildTabUrl('/lab'), '_blank', 'noopener,noreferrer'),
+                },
                 { label: 'AI Chat & Terminal', run: () => setActiveTab('agent') },
                 { label: 'Serial Monitor', run: () => setActiveTab('serial') },
                 { label: 'Serial Plotter', run: () => setActiveTab('plotter') },
