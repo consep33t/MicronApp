@@ -7,6 +7,17 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom'],
+          'monaco-vendor': ['monaco-editor', '@monaco-editor/react'],
+        },
+      },
+    },
+  },
   optimizeDeps: {
     include: [
       'monaco-editor',

@@ -2,6 +2,15 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [1.1.0] - 2026-12-06
+
+### Added
+- **GitHub Actions CI/CD (`.github/workflows/ci.yml`)**: Automated pipeline running Knowledge Base JSON Schema validation, Python `ruff` / `mypy` / `pytest`, and Desktop UI `tsc` / `eslint` / `vite build` on every push and PR to `main`.
+- **Interactive SVG Wiring Canvas (`WiringCanvasSvg.tsx`)**: Draws live color-coded wire paths between MCU pins and selected sensors in the `Wiring` tab, highlighting electrical hazards (e.g., 5V `hc-sr04` on 3.3V ESP32) with red dashed warning lines.
+- **Expanded Community Board Knowledge Base (15 Verified Files)**: Added datasheet-verified `arduino-mega-2560.json` (ATmega2560) and `esp32-c6-devkitc-1.json` (Wi-Fi 6 / Zigbee / Thread RISC-V).
+- **Logic Analyzer Provider Interface (`signal_capture.py`)**: Added abstract `SignalCaptureProvider` and `SigrokCliAdapter` (`shell=False`, strict Zero-Fake Telemetry returning `TOOL_NOT_INSTALLED` / `HARDWARE_NOT_CONNECTED` when absent).
+- **Vite Code-Splitting (`vite.config.ts`)**: Split `react-vendor` and `monaco-vendor` Rollup chunks for faster IDE startup and cleaner production bundles.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed & Polished

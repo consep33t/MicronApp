@@ -1,0 +1,59 @@
+name: micronApp CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-and-kb:
+    name: Knowledge Base & Python MCP Engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Sync Python 3.12 dependencies
+        working-directory: services/mcp-engine
+        run: |
+          uv sync --python 3.12
+          uv pip install --python .venv/bin/python -e . --no-deps
+
+      - name: Validate Knowledge Base JSON Schemas
+        run: services/mcp-engine/.venv/bin/python tests/validate_knowledge_base.py
+
+      - name: Ruff Lint & Mypy Typecheck
+        working-directory: services/mcp-engine
+        run: |
+          .venv/bin/ruff check mcp_engine ../../tests
+          .venv/bin/mypy mcp_engine
+
+      - name: Run Layer 1 QA Test Suite
+        working-directory: services/mcp-engine
+        env:
+          PYTHONPATH: ../..:.
+        run: .venv/bin/python -m pytest -v ../../tests
+
+  desktop-ui:
+    name: Desktop UI (TypeScript, ESLint, Vite Build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install, Typecheck, Lint & Build
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm run build

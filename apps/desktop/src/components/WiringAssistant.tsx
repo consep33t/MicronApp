@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { WiringCanvasSvg } from './WiringCanvasSvg';
 
 interface WiringAssistantProps {
   apiBase: string;
@@ -109,8 +110,13 @@ export function WiringAssistant({
 
       {allocations.length > 0 && (
         <section className="card">
-          <div className="section-title">Allocated Pins</div>
-          <div className="pinout-list mono">
+          <div className="section-title">Interactive Wiring Canvas</div>
+          <WiringCanvasSvg
+            boardId={boardId}
+            allocations={allocations}
+            hasHazard={Boolean(validation && !validation.valid)}
+          />
+          <div className="pinout-list mono" style={{ marginTop: '6px' }}>
             {allocations.map((a) => (
               <div key={a.component_id} className="lib-item">
                 <strong>{a.component_id}</strong> ({a.protocol})

@@ -1,0 +1,48 @@
+{
+  "board_id": "esp32-c6-devkitc-1",
+  "name": "ESP32-C6-DevKitC-1 (Wi-Fi 6 / Zigbee / Thread)",
+  "mcu": "ESP32-C6-WROOM-1",
+  "platformio_board": "esp32-c6-devkitc-1",
+  "frameworks": ["arduino", "espidf"],
+  "logic_voltage_v": 3.3,
+  "five_v_tolerant": false,
+  "max_gpio_current_ma": 40,
+  "recommended_gpio_current_ma": 12,
+  "total_gpio_current_max_ma": 200,
+  "vin_range_v": [5.0, 5.5],
+  "usb_current_limit_ma": 500,
+  "adc2_wifi_conflict": false,
+  "warnings": [
+    "Semua pin GPIO hanya toleran 3.3V.",
+    "GPIO8, GPIO9, dan GPIO15 adalah strapping pins; GPIO9 terhubung ke tombol BOOT, GPIO8 ke RGB LED on-board.",
+    "GPIO12 (USB D-) dan GPIO13 (USB D+) dipakai oleh Native USB Type-C."
+  ],
+  "pins": {
+    "3V3": { "functions": ["POWER_3V3"], "power_rail": true, "safe_general_use": false },
+    "5V": { "functions": ["POWER_5V"], "power_rail": true, "safe_general_use": false },
+    "GND": { "functions": ["GROUND"], "power_rail": true, "safe_general_use": false },
+    "GPIO0": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO1": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO2": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO3": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO4": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO5": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO6": { "functions": ["GPIO", "ADC1", "I2C_SDA", "PWM"], "safe_general_use": true },
+    "GPIO7": { "functions": ["GPIO", "I2C_SCL", "PWM"], "safe_general_use": true },
+    "GPIO8": { "functions": ["GPIO", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin + RGB LED on-board" },
+    "GPIO9": { "functions": ["GPIO", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin tombol BOOT" },
+    "GPIO10": { "functions": ["GPIO", "PWM"], "safe_general_use": true },
+    "GPIO11": { "functions": ["GPIO", "PWM"], "safe_general_use": true },
+    "GPIO12": { "functions": ["GPIO", "USB_D_MINUS"], "safe_general_use": false, "note": "Native USB D-" },
+    "GPIO13": { "functions": ["GPIO", "USB_D_PLUS"], "safe_general_use": false, "note": "Native USB D+" },
+    "GPIO15": { "functions": ["GPIO", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin JTAG signal source" },
+    "GPIO16": { "functions": ["GPIO", "UART0_TX"], "safe_general_use": false },
+    "GPIO17": { "functions": ["GPIO", "UART0_RX"], "safe_general_use": false }
+  },
+  "provenance": {
+    "source_url": "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitc-1/user_guide.html",
+    "datasheet_rev": "Espressif ESP32-C6-DevKitC-1 User Guide",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

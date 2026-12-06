@@ -112,3 +112,21 @@ async def test_cors_204_preflight_and_terminal_sandbox(tmp_path: pathlib.Path) -
         assert r_bad.status_code == 200
         assert r_bad.json()["ok"] is False
         assert "ditolak" in r_bad.json()["output"]
+
+
+@pytest.mark.asyncio
+async def test_sigrok_adapter_zero_fake_and_new_boards() -> None:
+    from mcp_engine.signal_capture import SigrokCliAdapter
+
+    adapter = SigrokCliAdapter(cli_name="nonexistent-sigrok-binary-xyz")
+    avail = await adapter.check_available()
+    assert avail["status"] == "TOOL_NOT_INSTALLED"
+    assert avail["available"] is False
+
+    cap = await adapter.capture_samples()
+    assert cap["status"] == "TOOL_NOT_INSTALLED"
+    assert cap["samples"] == []
+
+    kb = KnowledgeBase(KB_ROOT)
+    assert kb.get_board("arduino-mega-2560") is not None
+    assert kb.get_board("esp32-c6-devkitc-1") is not None
