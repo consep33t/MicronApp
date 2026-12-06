@@ -211,7 +211,7 @@ export function AgentTerminalPanel({
               setEntries((prev) =>
                 prev.map((item) =>
                   item.id === botId
-                    ? { ...item, label: `${agent} (Zero-Setup Context)`, streaming: false }
+                    ? { ...item, label: `${agent} (Auto Context)`, streaming: false }
                     : item,
                 ),
               );
@@ -307,7 +307,7 @@ export function AgentTerminalPanel({
           <div className="control-stack">
             <div className="empty-state">
               Aturan kustom di bawah otomatis disuntikkan ke SEMUA agen AI (<code>agy</code>, <code>claude</code>,{' '}
-              <code>codex</code>) bersama daftar board terhubung, port aktif, & log serial (Zero-Setup).
+              <code>codex</code>) bersama daftar board terhubung, port aktif, & log serial secara otomatis.
             </div>
             <textarea
               rows={4}
@@ -341,7 +341,7 @@ export function AgentTerminalPanel({
             {entries.length === 0 ? (
               <div className="empty-state">
                 {mode === 'chat'
-                  ? `Kirim prompt ke ${agent} CLI — streaming real-time dengan Zero-Setup Context (${activePort}).`
+                  ? `Kirim prompt ke ${agent} CLI — streaming dengan konteks proyek aktif (${activePort}).`
                   : 'Jalankan perintah dev (pio --version, git status, python --version) di workspace aktif.'}
               </div>
             ) : (
@@ -407,7 +407,7 @@ export function AgentTerminalPanel({
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 mode === 'chat'
-                  ? `Chat dengan ${agent} CLI (streaming + Zero-Setup Context)...`
+                  ? `Chat dengan ${agent} CLI (konteks proyek & port aktif)...`
                   : 'Ketik perintah terminal (misal: pio --version)...'
               }
               disabled={busy}

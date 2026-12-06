@@ -1,6 +1,6 @@
 """Single-Owner Serial Multiplexer (Windows COM Safe + Diagnostic Bridge Flash-Lock).
 
-Zero-Fake Telemetry: never fabricates voltage/current/power values. If no bridge
+Live Hardware Data Only: never fabricates voltage/current/power values. If no bridge
 is connected, returns explicit HARDWARE_NOT_CONNECTED or SENSOR_DISCONNECTED.
 """
 

@@ -1,7 +1,7 @@
 {
   "name": "MicronLink",
   "version": "1.0.0",
-  "description": "Zero-cloud hybrid Serial NDJSON + MQTT Virtual Pin, Live Pin Topology, Sensor Calibration, and Offline Ring Buffer library for ESP32 and Arduino.",
+  "description": "Local hybrid Serial NDJSON + MQTT Virtual Pin, Live Pin Topology, Sensor Calibration, and Offline Ring Buffer library for ESP32 and Arduino.",
   "keywords": "esp32, arduino, iot, mqtt, virtual-pins, telemetry, calibration, micronapp",
   "repository": {
     "type": "git",

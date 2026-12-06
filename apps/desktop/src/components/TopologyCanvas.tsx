@@ -81,7 +81,7 @@ export function TopologyCanvas({
     void refreshMeta();
   }, [refreshMeta]);
 
-  // Parse real MicronLink JSON pin frames from live serialLines (Zero-Fake!)
+  // Parse live MicronLink JSON pin frames from serialLines (no mock data)
   const livePins = useMemo<LivePinState[]>(() => {
     const map = new Map<number, LivePinState>();
     for (const line of serialLines) {
@@ -380,7 +380,7 @@ export function TopologyCanvas({
           </text>
         </g>
 
-        {/* Node 6: SQLite WAL & Enterprise Controller */}
+        {/* Node 6: SQLite WAL & Custom Controller */}
         <g className="topo-node" onClick={() => setSelectedNode('db')}>
           <rect
             x="765"
@@ -399,10 +399,10 @@ export function TopologyCanvas({
             Records: {dbRows}
           </text>
           <text x="777" y="154" fill="#94a3b8" fontSize="10">
-            WAL + Enterprise
+            WAL + Controller
           </text>
           <text x="777" y="172" fill="#94a3b8" fontSize="10">
-            Zero-Cloud Ready
+            Local Storage
           </text>
         </g>
       </svg>

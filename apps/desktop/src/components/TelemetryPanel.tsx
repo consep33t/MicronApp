@@ -127,8 +127,8 @@ export function TelemetryPanel({
               {telemetry.status}
             </div>
             <div className="hint-text" style={{ marginTop: 6 }}>
-              Pasang Diagnostic Bridge (INA219/INA226 — <code>firmware/diagnostic-bridge</code>) untuk live V/mA/mW.
-              Zero-Fake Telemetry aktif.
+              Pasang Diagnostic Bridge (INA219/INA226 — <code>firmware/diagnostic-bridge</code>) untuk membaca
+              tegangan/arus nyata. Nilai tidak disimulasikan saat hardware belum terhubung.
             </div>
           </>
         ) : (

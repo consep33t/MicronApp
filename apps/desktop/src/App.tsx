@@ -348,11 +348,144 @@ export function App() {
       ? 'json'
       : 'cpp';
 
+  const pageRoute = window.location.pathname.replace(/\/+$/, '') || '/';
+  const buildTabUrl = (routePath: string) =>
+    `${routePath}${sessionToken ? `?token=${encodeURIComponent(sessionToken)}` : ''}`;
+
+  if (pageRoute === '/controller' || pageRoute === '/topology' || pageRoute === '/lab') {
+    const pageTitle =
+      pageRoute === '/controller'
+        ? 'MicronLink Controller'
+        : pageRoute === '/topology'
+          ? 'Live Hardware Topology'
+          : 'IoT Stack & Calibration Lab';
+    return (
+      <div className="ide-shell standalone-page">
+        <header className="topbar">
+          <div className="brand">micronApp — {pageTitle}</div>
+          <nav className="topbar-actions" aria-label="Workspace Tabs">
+            <a className="nav-tab-link" href={buildTabUrl('/')}>
+              IDE
+            </a>
+            <a
+              className={`nav-tab-link ${pageRoute === '/controller' ? 'nav-tab-active' : ''}`}
+              href={buildTabUrl('/controller')}
+            >
+              Controller
+            </a>
+            <a
+              className={`nav-tab-link ${pageRoute === '/topology' ? 'nav-tab-active' : ''}`}
+              href={buildTabUrl('/topology')}
+            >
+              Topology
+            </a>
+            <a
+              className={`nav-tab-link ${pageRoute === '/lab' ? 'nav-tab-active' : ''}`}
+              href={buildTabUrl('/lab')}
+            >
+              IoT &amp; Lab
+            </a>
+          </nav>
+          <div className="topbar-meta">
+            <span>Port: {activePort}</span>
+            <span>Board: {activeBoardId}</span>
+            <span>Engine WS: {connState}</span>
+          </div>
+        </header>
+
+        <main className="standalone-main">
+          {pageRoute === '/controller' && (
+            <EnterpriseController
+              apiBase={API_BASE}
+              sessionToken={sessionToken}
+              projectPath={projectPath}
+              activePort={activePort}
+              devices={devices}
+              telemetry={telemetry}
+              serialLines={serialLines.map((s) => s.line)}
+              onSendSerial={(port, payload) =>
+                sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
+              }
+              onFilesUpdated={() => void loadProjectFiles()}
+            />
+          )}
+
+          {pageRoute === '/topology' && (
+            <TopologyCanvas
+              apiBase={API_BASE}
+              sessionToken={sessionToken}
+              projectPath={projectPath}
+              activeBoardId={activeBoardId}
+              activePort={activePort}
+              devices={devices}
+              telemetry={telemetry}
+              serialLines={serialLines.map((s) => s.line)}
+              mqttCount={mqttMessages.length}
+              onSendSerial={(port, payload) =>
+                sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
+              }
+              onFilesUpdated={() => void loadProjectFiles()}
+            />
+          )}
+
+          {pageRoute === '/lab' && (
+            <div className="standalone-split">
+              <IotStackStudio
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeBoardId={activeBoardId}
+                mqttMessages={mqttMessages}
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
+              <CalibrationExperimentLab
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeBoardId={activeBoardId}
+                activePort={activePort}
+                serialLines={serialLines.map((s) => s.line)}
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="ide-shell">
       <header className="topbar">
         <div className="brand">micronApp — AI IoT Desktop IDE</div>
         <div className="topbar-actions">
+          <a
+            className="nav-tab-link"
+            href={buildTabUrl('/controller')}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open MicronLink Controller in a new full-screen browser tab"
+          >
+            ↗ Controller
+          </a>
+          <a
+            className="nav-tab-link"
+            href={buildTabUrl('/topology')}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open Live Topology in a new full-screen browser tab"
+          >
+            ↗ Topology
+          </a>
+          <a
+            className="nav-tab-link"
+            href={buildTabUrl('/lab')}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open IoT Stack & Calibration Lab in a new full-screen browser tab"
+          >
+            ↗ IoT &amp; Lab
+          </a>
           <button type="button" onClick={() => void handleSave()} disabled={Boolean(busyAction)}>
             Save
           </button>
@@ -716,7 +849,7 @@ export function App() {
                 className={activeTab === 'enterprise' ? 'tab-active' : ''}
                 onClick={() => setActiveTab('enterprise')}
               >
-                MicronLink Enterprise
+                MicronLink Controller
               </button>
               <button
                 type="button"
@@ -888,12 +1021,12 @@ export function App() {
               autoFocus
               value={cmdQuery}
               onChange={(e) => setCmdQuery(e.target.value)}
-              placeholder="Jump to panel (Topology, Enterprise, Blynk, Calibration, Serial, AI Chat)..."
+              placeholder="Jump to panel (Topology, Controller, Blynk, Calibration, Serial, AI Chat)..."
             />
             <div className="cmd-palette-list">
               {[
                 { label: 'Live Topology & Pin Data Flow', run: () => setActiveTab('topology') },
-                { label: 'MicronLink Enterprise Controller', run: () => setActiveTab('enterprise') },
+                { label: 'MicronLink Controller Dashboard', run: () => setActiveTab('enterprise') },
                 { label: 'IoT & DB Studio (MQTT / Blynk / SQLite)', run: () => setActiveTab('mqtt') },
                 { label: 'Calibration & AI Trial-Error Lab', run: () => setActiveTab('lab') },
                 { label: 'AI Chat & Terminal', run: () => setActiveTab('agent') },

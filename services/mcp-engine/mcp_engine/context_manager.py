@@ -1,4 +1,4 @@
-"""Zero-Setup Local Context, Custom Rules, and Chat Memory Cache (SQLite WAL).
+"""Local Context, Custom Rules, and Chat Memory Cache (SQLite WAL).
 
 Ensures ANY AI agent (agy, Claude Code, Codex) launched inside micronApp
 immediately understands active hardware, project files, pinout guardrails,
@@ -135,7 +135,7 @@ class LocalContextManager:
         rules = self.get_custom_rules()
 
         return (
-            "=== micronApp ZERO-SETUP CONTEXT (AUTO-INJECTED) ===\n"
+            "=== micronApp LOCAL CONTEXT (AUTO-INJECTED) ===\n"
             f"Workspace: {self.workspace_root}\n"
             f"Active Project: {active_project}\n"
             f"Live MCP Endpoint: {mcp_url}\n"

@@ -2,6 +2,11 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.0.1] - 2026-12-06
+### Changed
+- **Full-Page Multi-Tab Browser Routing**: Added standalone full-screen URL routes (`/controller`, `/topology`, `/lab`) with `↗ Controller`, `↗ Topology`, and `↗ IoT & Lab` new-tab links (`target="_blank"`) in the IDE topbar so users can open the custom controller, hardware topology, and lab workspaces in dedicated browser tabs.
+- **Factual Technical Terminology**: Removed exaggerated marketing phrasing (`Zero-Setup`, `Zero-Fake`, `Zero-Cloud`, `Enterprise`) across UI labels, backend docstrings, and library metadata in favor of plain technical descriptions.
+
 ## [2.0.0] - 2026-12-06
 ### Added
 - **Installable `MicronLink` C++ Library (`firmware/libs/MicronLink/`)**: PlatformIO/Arduino compatible zero-cloud library (`library.json`, `MicronLink.h/.cpp`, `BasicTelemetry.ino`) supporting Hybrid Serial NDJSON + MQTT Virtual Pins (`V0..V31`), Live GPIO Pin State reporting, Linear Calibration, and Offline Ring Buffer, with one-click installer (`POST /api/libs/install-micronlink` + MCP tool `install_micronlink_lib`).

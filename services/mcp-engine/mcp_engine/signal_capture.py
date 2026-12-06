@@ -1,6 +1,6 @@
 """Logic Analyzer extension interface (SignalCaptureProvider + SigrokCliAdapter).
 
-Adheres strictly to Zero-Fake Telemetry: returns explicit HARDWARE_NOT_CONNECTED
+Returns explicit HARDWARE_NOT_CONNECTED or TOOL_NOT_INSTALLED when hardware/CLI is absent.
 or TOOL_NOT_INSTALLED if sigrok-cli / FX2LP hardware is absent.
 """
 

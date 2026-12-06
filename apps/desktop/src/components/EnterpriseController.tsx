@@ -164,7 +164,7 @@ export function EnterpriseController({
     void loadPersisted();
   }, [loadPersisted]);
 
-  // Parse live MicronLink Virtual Pin values from real serial stream (Zero-Fake!)
+  // Parse live MicronLink Virtual Pin values from serial stream (no mock data)
   const liveVpins = useMemo(() => {
     const latest: Record<string, number> = {};
     const series: Record<string, number[]> = {};
@@ -235,7 +235,7 @@ export function EnterpriseController({
 
   const exportReport = () => {
     const report = [
-      `# micronApp Enterprise Snapshot Report`,
+      `# micronApp Controller Snapshot Report`,
       `- **Project**: ${projectPath}`,
       `- **Target Port**: ${targetPort}`,
       `- **Connected Devices**: ${devices.map((d) => `${d.port} (${d.detected_board})`).join(', ') || 'None'}`,
@@ -253,7 +253,7 @@ export function EnterpriseController({
     a.download = `micronlink-report-${Date.now()}.md`;
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMsg('Exported Enterprise Markdown Snapshot Report.');
+    setStatusMsg('Exported Controller Markdown Snapshot Report.');
   };
 
   const installLib = async () => {
@@ -322,7 +322,7 @@ export function EnterpriseController({
             className={subTab === 'dashboard' ? 'subtab active' : 'subtab'}
             onClick={() => setSubTab('dashboard')}
           >
-            MicronLink Enterprise ({widgets.length})
+            Controller Dashboard ({widgets.length})
           </button>
           <button
             className={subTab === 'rules' ? 'subtab active' : 'subtab'}
@@ -340,12 +340,12 @@ export function EnterpriseController({
         <div style={{ flex: 1 }} />
         <select
           className="select-input"
-          aria-label="Enterprise Transport Mode"
+          aria-label="Controller Transport Mode"
           value={transport}
           onChange={(e) => setTransport(e.target.value as 'hybrid' | 'serial' | 'mqtt')}
         >
           <option value="hybrid">Hybrid (Serial + MQTT)</option>
-          <option value="serial">Serial Direct (Zero-Cloud)</option>
+          <option value="serial">Serial Direct (Local)</option>
           <option value="mqtt">Local MQTT Only</option>
         </select>
         <button className="btn-sm" onClick={() => void saveDashboard()}>
@@ -689,8 +689,8 @@ export function EnterpriseController({
             </button>
           </div>
           <div className="hint-text">
-            MicronLink Enterprise berjalan 100% lokal (Zero-Cloud Hybrid) tanpa batas device, datastream,
-            maupun kuota pesan bulanan.
+            MicronLink Controller berjalan lokal melalui Serial dan/atau MQTT broker lokal tanpa ketergantungan
+            server cloud eksternal.
           </div>
         </div>
       )}
