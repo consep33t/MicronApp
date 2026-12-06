@@ -20,6 +20,7 @@ interface BoardProjectManagerProps {
   apiBase: string;
   projects: string[];
   activeProject: string;
+  activeEnv: string;
   kbBoards: string[];
   activePort: string;
   authHeaders: () => HeadersInit;
@@ -32,6 +33,7 @@ export function BoardProjectManager({
   apiBase,
   projects,
   activeProject,
+  activeEnv,
   kbBoards,
   activePort,
   authHeaders,
@@ -119,7 +121,7 @@ export function BoardProjectManager({
         headers: authHeaders(),
         body: JSON.stringify({
           project_path: activeProject,
-          env: 'esp32-devkit-v1',
+          env: activeEnv,
           target,
           port: activePort,
         }),
@@ -144,7 +146,7 @@ export function BoardProjectManager({
         headers: authHeaders(),
         body: JSON.stringify({
           project_path: activeProject,
-          env: 'esp32-devkit-v1',
+          env: activeEnv,
           host: otaHost.trim(),
           ota_port: otaPort,
           auth_password: otaAuth,

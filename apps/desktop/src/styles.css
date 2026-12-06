@@ -217,10 +217,14 @@ body,
   border-radius: 4px;
   padding: 6px 8px;
   font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .btn-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -360,6 +364,16 @@ body,
   padding: 5px 10px;
   cursor: pointer;
   font-size: 12px;
+}
+
+.topbar-env-select {
+  background: #020617;
+  color: #38bdf8;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
 }
 
 .file-item {

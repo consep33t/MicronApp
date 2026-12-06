@@ -1,7 +1,18 @@
 {
   "name": "micron-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.1",
+  "description": "Standalone AI IoT Desktop IDE (React + TypeScript + Offline Monaco + Tauri v2) for micronApp",
+  "license": "MIT",
+  "author": "Consep33t",
+  "homepage": "https://github.com/consep33t/MicronApp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/consep33t/MicronApp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/consep33t/MicronApp/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -139,7 +139,14 @@ export function useEngineSocket(wsUrl: string) {
     return () => {
       closed = true;
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
-      wsRef.current?.close();
+      const ws = wsRef.current;
+      if (ws) {
+        if (ws.readyState === WebSocket.CONNECTING) {
+          ws.onopen = () => ws.close();
+        } else if (ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      }
     };
   }, [wsUrl]);
 

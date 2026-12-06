@@ -415,6 +415,18 @@ def create_app(
     async def api_projects() -> dict[str, Any]:
         return {"projects": state.pio.list_projects()}
 
+    @api.get("/api/project/envs")
+    async def api_project_envs(project_path: str = "workspaces/esp32-selftest") -> dict[str, Any]:
+        import re as _re
+
+        proj = resolve_sandboxed_path(state.config.workspace_root, project_path)
+        ini_p = proj / "platformio.ini"
+        envs: list[str] = []
+        if ini_p.is_file():
+            for m in _re.finditer(r"^\s*\[env:([^\]]+)\]", ini_p.read_text(encoding="utf-8"), _re.M):
+                envs.append(m.group(1).strip())
+        return {"ok": True, "project_path": project_path, "envs": envs or ["esp32-devkit-v1"]}
+
     @api.post("/api/projects/create")
     async def api_create_project(body: dict[str, Any]) -> dict[str, Any]:
         name = str(body.get("name", "")).strip()

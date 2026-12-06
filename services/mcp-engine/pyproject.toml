@@ -1,8 +1,20 @@
 [project]
 name = "micron-mcp-engine"
-version = "0.1.0"
+version = "1.0.1"
 description = "Core MCP Server, Single-Owner Serial Multiplexer, and PlatformIO CLI Engine for micronApp"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Consep33t" }]
 requires-python = ">=3.11"
+keywords = ["mcp", "iot", "esp32", "arduino", "platformio", "serial", "embedded"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Embedded Systems",
+]
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
@@ -13,6 +25,15 @@ dependencies = [
     "platformio>=6.1.16",
     "esptool>=4.8.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/consep33t/MicronApp"
+Repository = "https://github.com/consep33t/MicronApp"
+Issues = "https://github.com/consep33t/MicronApp/issues"
+
+[project.scripts]
+micron-engine = "mcp_engine.server:main"
+micron-mcp-stdio = "mcp_engine.stdio_server:main"
 
 [dependency-groups]
 dev = [
@@ -46,4 +67,5 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["../../tests"]

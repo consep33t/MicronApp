@@ -60,6 +60,8 @@ export function App() {
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
   const [projects, setProjects] = useState<string[]>([DEFAULT_PROJECT]);
   const [projectPath, setProjectPath] = useState(DEFAULT_PROJECT);
+  const [projectEnvs, setProjectEnvs] = useState<string[]>(['esp32-devkit-v1']);
+  const [activeEnv, setActiveEnv] = useState('esp32-devkit-v1');
   const [files, setFiles] = useState<string[]>([]);
   const [activeFile, setActiveFile] = useState('src/main.cpp');
   const [code, setCode] = useState('// Loading file from micronApp engine...');
@@ -125,13 +127,24 @@ export function App() {
     async (projOverride?: string) => {
       if (!sessionToken) return;
       const targetProj = projOverride ?? projectPath;
-      const fRes = await fetch(
-        `${API_BASE}/api/files?project_path=${encodeURIComponent(targetProj)}`,
-        { headers: authHeaders() },
-      );
+      const [fRes, eRes] = await Promise.all([
+        fetch(`${API_BASE}/api/files?project_path=${encodeURIComponent(targetProj)}`, {
+          headers: authHeaders(),
+        }),
+        fetch(`${API_BASE}/api/project/envs?project_path=${encodeURIComponent(targetProj)}`, {
+          headers: authHeaders(),
+        }),
+      ]);
       if (fRes.ok) {
         const fData = (await fRes.json()) as { ok: boolean; files: string[] };
         if (fData.ok) setFiles(fData.files);
+      }
+      if (eRes.ok) {
+        const eData = (await eRes.json()) as { ok: boolean; envs: string[] };
+        if (eData.ok && eData.envs.length > 0) {
+          setProjectEnvs(eData.envs);
+          setActiveEnv((prev) => (eData.envs.includes(prev) ? prev : eData.envs[0]));
+        }
       }
     },
     [authHeaders, projectPath, sessionToken],
@@ -290,7 +303,7 @@ export function App() {
       await fetch(`${API_BASE}/api/compile`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ project_path: projectPath, env: 'esp32-devkit-v1' }),
+        body: JSON.stringify({ project_path: projectPath, env: activeEnv }),
       });
     } finally {
       setBusyAction(null);
@@ -303,7 +316,7 @@ export function App() {
       await fetch(`${API_BASE}/api/flash`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ project_path: projectPath, env: 'esp32-devkit-v1', port: activePort }),
+        body: JSON.stringify({ project_path: projectPath, env: activeEnv, port: activePort }),
       });
     } finally {
       setBusyAction(null);
@@ -324,6 +337,18 @@ export function App() {
           <button type="button" onClick={() => void handleSave()} disabled={Boolean(busyAction)}>
             Save
           </button>
+          <select
+            aria-label="Active Build Environment"
+            className="topbar-env-select"
+            value={activeEnv}
+            onChange={(e) => setActiveEnv(e.target.value)}
+          >
+            {projectEnvs.map((envName) => (
+              <option key={envName} value={envName}>
+                env:{envName}
+              </option>
+            ))}
+          </select>
           <button type="button" onClick={() => void handleCompile()} disabled={Boolean(busyAction)}>
             Compile
           </button>
@@ -534,6 +559,7 @@ export function App() {
               apiBase={API_BASE}
               projects={projects}
               activeProject={projectPath}
+              activeEnv={activeEnv}
               kbBoards={kbBoards}
               activePort={activePort}
               authHeaders={authHeaders}

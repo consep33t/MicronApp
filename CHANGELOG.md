@@ -2,6 +2,14 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [1.0.1] - 2026-12-06
+
+### Fixed & Polished
+- **Dynamic PlatformIO Environment Sync**: Added `GET /api/project/envs` and a live Topbar `env:<name>` selector so `Compile`, `Flash`, `OTA`, and `PlatformIO Tasks` automatically match `[env:...]` in the active project's `platformio.ini` (instead of hardcoding `esp32-devkit-v1`).
+- **Sidebar Horizontal Overflow Fix**: Constrained `.control-stack input/select` (`min-width: 0; max-width: 100%`) and enabled `.btn-row` wrapping so all 4 sidebar tabs (`Explorer`, `Boards`, `Wiring`, `Libraries`) have zero horizontal overflow.
+- **Clean WebSocket Teardown**: Eliminated React StrictMode `WebSocket is closed before the connection is established` browser console warning in `useEngineSocket.ts`.
+- **Open-Source Package & License Metadata**: Added full MIT license, author, repository URLs, classifiers, and CLI entrypoints (`micron-engine`, `micron-mcp-stdio`) across `services/mcp-engine/pyproject.toml`, `apps/desktop/package.json`, and `apps/desktop/src-tauri/Cargo.toml`, plus `services/mcp-engine/README.md`.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added
