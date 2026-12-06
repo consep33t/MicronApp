@@ -1,0 +1,24 @@
+{
+  "component_id": "aht20",
+  "name": "Aosong ASAIR AHT20 I2C Digital Temperature & Humidity Sensor",
+  "category": "environment_sensor",
+  "supply_voltage_v": [2.2, 5.5],
+  "logic_voltage_v": [2.2, 5.5],
+  "typical_current_ma": 0.25,
+  "peak_current_ma": 0.98,
+  "protocol": "I2C",
+  "default_i2c_address": "0x38",
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VIN", "GND", "SCL", "SDA"],
+  "wiring_notes": "Alamat I2C tetap (fixed) di 0x38 — tidak dapat diubah via pin hardware (gunakan I2C multiplexer TCA9548A bila butuh >1 sensor AHT20 pada bus yang sama). Akurasi tipikal +/-0.3C dan +/-2% RH.",
+  "recommended_library": "adafruit/Adafruit AHTX0",
+  "provenance": {
+    "source_url": "https://asairsensors.com/wp-content/uploads/2021/09/Data-Sheet-AHT20-Humidity-and-Temperature-Sensor-ASAIR-V1.0.03.pdf",
+    "datasheet_rev": "ASAIR AHT20 Datasheet V1.0.03",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

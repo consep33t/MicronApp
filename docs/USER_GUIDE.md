@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.6.0** from initial setup to hardware flashing, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.7.0** from initial setup to hardware flashing, serial command macros, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & I2C address remapping, C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -29,7 +29,7 @@ http://localhost:1420/?token=<SESSION_TOKEN>
 3. Click **Detect Chip** to run `esptool flash-id` (the Serial Multiplexer automatically pauses and releases the COM port, probes the chip, and resumes the monitor).
 4. Select your baudrate (including `74880` for ESP boot logs and `115200` / `921600` for runtime telemetry) and click **Open**.
 5. If two boards are connected simultaneously, click **Dual-COM** inside the Serial Monitor to watch both streams side-by-side.
-6. Use the Serial Monitor toolbar to filter live logs by keyword or regex (`.*`), toggle timestamps (`TS`) or auto-scroll (`Scroll: ON/PAUSED`), download captured sessions (`Export .log` / `Export .csv`), or click **Decode Crash** to parse ESP32 `Guru Meditation Error` / `rst:0x...` / `Backtrace:` dumps and resolve exact source lines via `addr2line` against `.pio/build/<env>/firmware.elf`.
+6. Use the Serial Monitor toolbar to filter live logs by keyword or regex (`.*`), toggle timestamps (`TS`) or auto-scroll (`Scroll: ON/PAUSED`), open the SQLite-persisted **Macros** bar for one-click AT/MicronLink/custom commands, download captured sessions (`Export .log` / `Export .csv`), or click **Decode Crash** to parse ESP32 `Guru Meditation Error` / `rst:0x...` / `Backtrace:` dumps and resolve exact source lines via `addr2line` against `.pio/build/<env>/firmware.elf`.
 
 ### 2.2 Editing, Compiling & Flashing
 - Use the **Project Explorer** to open `src/main.cpp`, `platformio.ini`, or `partitions.csv`.
@@ -90,7 +90,7 @@ Click **`↗ Topology`** in the IDE topbar to open the full-page interactive cir
    - **Emerald**: Signal / GPIO lines (turns **red dashed** if an `ELECTRICAL_HAZARD` such as 5V-on-3.3V or overcurrent is detected)
 3. **Power & Safety Card**: Displays the calculated peak current budget (`mA / 500 mA USB`) from component datasheets alongside live INA219/INA226 readings when connected.
 4. **Live Active Pins & Pin Inspector**: Click any MCU pin on the chip diagram to read its datasheet constraints (`STRAPPING`, `INPUT-ONLY`, supported peripherals) and send direct test commands (`Send HIGH (1)` / `Send LOW (0)`). When your firmware calls `MicronLink.reportPinState(gpio, mode, val)`, active pins light up live on the chip.
-5. **Inline Module Calibration**: Click any module card on the left of the schematic to run a quick 2-point calibration and immediately write `include/calibration_<module>.h` into your active project.
+5. **Inline Module Calibration & I2C Address Remapper**: Click any module card on the left of the schematic to change its remappable I2C jumper address (live conflict resolution for shared buses such as `ina219`/`ina226` or `bme280` `0x76`/`0x77`) or run a quick 2-point calibration writing `include/calibration_<module>.h` into your active project.
 6. **Generate Compile-Ready C++ Wiring Sketch**: Click **Generate C++ Sketch** in the Topology header to preview verified pin constants, I2C probe & sensor initialization boilerplate (with optional `MicronLink` hook and recommended `platformio.ini` `lib_deps`), copy the code, or write it straight to `<project>/src/main.cpp`.
 
 ---

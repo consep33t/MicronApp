@@ -2,6 +2,12 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.7.0] - 2026-12-07
+### Added
+- **SQLite-Persisted Serial Command Macros Deck (`lab_engine.py`, `SerialMonitor.tsx`)**: Added collapsible one-click **Macros** bar in Serial Monitor backed by `serial_macros` SQLite table (`GET /api/serial/macros`, `POST /api/serial/macros`, `POST /api/serial/macros/delete`), pre-seeded with `AT Ping`, `AT+GMR`, `MicronLink V0=1/0`, and `Bridge Identify`, plus inline creation/deletion of custom command buttons.
+- **Interactive I2C Address Remapper in `/topology` (`kb.py`, `TopologyCanvas.tsx`)**: Exposes datasheet-verified `available_i2c_addresses` per component so users can change hardware jumper addresses directly in the Topology Inspector (e.g., remapping `ina226` from `0x40` to `0x41` to resolve `I2C_ADDRESS_CONFLICT` with `ina219` and propagate `ADDR_INA226 = 0x41` into generated C++ sketches).
+- **Expanded Knowledge Base (23 Verified Files)**: Added datasheet-verified `aht20.json` (I2C Temp/Humid fixed `0x38`) and `vl53l0x.json` (I2C Time-of-Flight Laser Ranging `0x29`, XSHUT remappable `0x30`–`0x32`).
+
 ## [2.6.0] - 2026-12-07
 ### Added
 - **Interactive Protocol, Register Bitfield & CRC Lab (`/lab` -> `ProtocolBitTools.tsx`, `protocol_tools.py`)**: Added 4 offline embedded protocol utilities: **32-Bit Register Bitfield Toggle Grid** (live Hex/Dec/C-bitmask), **Multi-Algorithm CRC Calculator** (CRC-8 Maxim/1-Wire, CRC-16 Modbus RTU + LE append bytes, CRC-16 CCITT-FALSE, CRC-32 IEEE, XOR8, Sum8), **IEEE-754 Float32 <-> 4-Byte Hex Inspector** (ABCD / DCBA / Modbus CDAB), and **Modbus-RTU Frame Builder & CRC Verifier**. Also exposed via `POST /api/tools/crc`, `POST /api/tools/modbus-frame`, `POST /api/tools/modbus-verify`, and MCP tool `compute_protocol_crc`.

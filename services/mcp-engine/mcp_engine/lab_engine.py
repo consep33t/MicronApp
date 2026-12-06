@@ -158,6 +158,7 @@ class LabStorage:
         "experiment_iterations",
         "automation_rules",
         "enterprise_dashboards",
+        "serial_macros",
     }
 
     TABLE_COUNT_SQL: dict[str, str] = {
@@ -171,6 +172,7 @@ class LabStorage:
         "experiment_iterations": "SELECT COUNT(*) FROM experiment_iterations",
         "automation_rules": "SELECT COUNT(*) FROM automation_rules",
         "enterprise_dashboards": "SELECT COUNT(*) FROM enterprise_dashboards",
+        "serial_macros": "SELECT COUNT(*) FROM serial_macros",
     }
     TABLE_EXPORT_SQL: dict[str, str] = {
         "devices": "SELECT * FROM devices LIMIT ?",
@@ -183,6 +185,7 @@ class LabStorage:
         "experiment_iterations": "SELECT * FROM experiment_iterations LIMIT ?",
         "automation_rules": "SELECT * FROM automation_rules LIMIT ?",
         "enterprise_dashboards": "SELECT * FROM enterprise_dashboards LIMIT ?",
+        "serial_macros": "SELECT * FROM serial_macros LIMIT ?",
     }
 
     def __init__(self, cache: LocalSqliteCache) -> None:
@@ -253,8 +256,31 @@ class LabStorage:
                     widgets_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS serial_macros (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'custom',
+                    append_newline INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
+            cnt_row = conn.execute("SELECT COUNT(*) FROM serial_macros").fetchone()
+            if cnt_row and int(cnt_row[0]) == 0:
+                now = datetime.now(UTC).isoformat()
+                defaults = [
+                    ("AT Ping", "AT", "esp-at", 1, now),
+                    ("AT Firmware Ver", "AT+GMR", "esp-at", 1, now),
+                    ("MicronLink V0=1", "ML:V0=1", "micronlink", 1, now),
+                    ("MicronLink V0=0", "ML:V0=0", "micronlink", 1, now),
+                    ("Bridge Identify", '{"cmd":"identify"}', "bridge", 1, now),
+                ]
+                conn.executemany(
+                    "INSERT INTO serial_macros(name, payload, category, append_newline, created_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    defaults,
+                )
 
     # ---------------- Local Database Explorer ----------------
     def list_tables(self) -> list[dict[str, Any]]:
@@ -752,6 +778,64 @@ inline float calibrate_{safe_ident.lower()}(float raw_value) {{
         with self._connect() as conn:
             conn.execute("DELETE FROM enterprise_dashboards WHERE name = ?", (name,))
         return {"ok": True, "deleted": name}
+
+    # ---------------- Serial Command Macros ----------------
+    def list_serial_macros(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, name, payload, category, append_newline, created_at "
+                "FROM serial_macros ORDER BY id ASC"
+            ).fetchall()
+        return [
+            {
+                "id": int(r[0]),
+                "name": str(r[1]),
+                "payload": str(r[2]),
+                "category": str(r[3]),
+                "append_newline": bool(r[4]),
+                "created_at": str(r[5]),
+            }
+            for r in rows
+        ]
+
+    def create_serial_macro(
+        self,
+        name: str,
+        payload: str,
+        category: str = "custom",
+        append_newline: bool = True,
+    ) -> dict[str, Any]:
+        clean_name = name.strip()
+        clean_payload = payload.strip()
+        if not clean_name or not clean_payload:
+            raise ValueError("Macro name and payload cannot be empty.")
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO serial_macros(name, payload, category, append_newline, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    clean_name[:48],
+                    clean_payload[:256],
+                    category.strip() or "custom",
+                    int(append_newline),
+                    now,
+                ),
+            )
+            mid = int(cur.lastrowid or 0)
+        return {
+            "ok": True,
+            "id": mid,
+            "name": clean_name[:48],
+            "payload": clean_payload[:256],
+            "category": category.strip() or "custom",
+            "append_newline": append_newline,
+        }
+
+    def delete_serial_macro(self, macro_id: int) -> dict[str, Any]:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM serial_macros WHERE id = ?", (int(macro_id),))
+        return {"ok": True, "deleted_id": int(macro_id)}
 
 
 def install_micronlink_library(workspace_root: pathlib.Path, project_path: str) -> dict[str, Any]:

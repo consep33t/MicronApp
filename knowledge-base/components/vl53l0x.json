@@ -1,0 +1,25 @@
+{
+  "component_id": "vl53l0x",
+  "name": "STMicroelectronics VL53L0X Time-of-Flight Laser Ranging Sensor (2m)",
+  "category": "distance_sensor",
+  "supply_voltage_v": [2.6, 3.5],
+  "logic_voltage_v": [1.8, 3.5],
+  "typical_current_ma": 19.0,
+  "peak_current_ma": 40.0,
+  "protocol": "I2C",
+  "default_i2c_address": "0x29",
+  "alternate_i2c_addresses": ["0x30", "0x31", "0x32"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VIN", "GND", "SCL", "SDA", "GPIO1", "XSHUT"],
+  "wiring_notes": "Alamat I2C default 0x29 (dapat diremap via software setelah boot dengan menarik pin XSHUT LOW secara bergantian untuk multi-sensor). Pulsa laser VCSEL dapat menarik puncak ~40mA; breakout board umumnya menyediakan LDO 2.8V onboard.",
+  "recommended_library": "pololu/VL53L0X",
+  "provenance": {
+    "source_url": "https://www.st.com/resource/en/datasheet/vl53l0x.pdf",
+    "datasheet_rev": "STMicroelectronics DS11555 Rev 2 (VL53L0X)",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

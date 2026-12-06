@@ -24,6 +24,7 @@ interface WiringAlloc {
   sda?: string;
   scl?: string;
   i2c_address?: string;
+  available_i2c_addresses?: string[];
   pins?: string[];
 }
 
@@ -105,6 +106,7 @@ export function TopologyCanvas({
     toggleRight,
   } = useWorkbenchLayout('micron_topo_layout_v1');
   const [allocations, setAllocations] = useState<WiringAlloc[]>([]);
+  const [i2cOverrides, setI2cOverrides] = useState<Record<string, string>>({});
   const [violations, setViolations] = useState<SafetyViolation[]>([]);
   const [estimatedMa, setEstimatedMa] = useState<number>(0);
   const [calProfiles, setCalProfiles] = useState<CalProfileSummary[]>([]);
@@ -167,15 +169,37 @@ export function TopologyCanvas({
     });
     if (recRes.ok) {
       const recData = (await recRes.json()) as { ok: boolean; allocations?: WiringAlloc[] };
-      const allocs = recData.allocations ?? [];
+      const allocs = (recData.allocations ?? []).map((a) => ({
+        ...a,
+        i2c_address: i2cOverrides[a.component_id] ?? a.i2c_address,
+      }));
       setAllocations(allocs);
 
-      // Run electrical safety validation against the allocated pins
-      const connections: { pin: string; component_id: string; signal_voltage_v: number }[] = [];
+      // Run electrical safety validation against the allocated pins (including user I2C address overrides)
+      const connections: {
+        pin: string;
+        component_id: string;
+        signal_voltage_v: number;
+        i2c_address?: string;
+      }[] = [];
       for (const a of allocs) {
         const sigV = a.component_id === 'hc-sr04' || a.component_id === 'relay-module-5v' ? 5.0 : 3.3;
-        if (a.sda) connections.push({ pin: a.sda, component_id: a.component_id, signal_voltage_v: 3.3 });
-        if (a.scl) connections.push({ pin: a.scl, component_id: a.component_id, signal_voltage_v: 3.3 });
+        if (a.sda) {
+          connections.push({
+            pin: a.sda,
+            component_id: a.component_id,
+            signal_voltage_v: 3.3,
+            i2c_address: a.i2c_address,
+          });
+        }
+        if (a.scl) {
+          connections.push({
+            pin: a.scl,
+            component_id: a.component_id,
+            signal_voltage_v: 3.3,
+            i2c_address: a.i2c_address,
+          });
+        }
         for (const p of a.pins ?? []) {
           connections.push({ pin: p, component_id: a.component_id, signal_voltage_v: sigV });
         }
@@ -204,7 +228,7 @@ export function TopologyCanvas({
         setEstimatedMa(valData.total_estimated_ma ?? 0);
       }
     }
-  }, [activeBoardId, apiBase, authHeaders, selectedModules, sessionToken]);
+  }, [activeBoardId, apiBase, authHeaders, i2cOverrides, selectedModules, sessionToken]);
 
   useEffect(() => {
     void refreshTopologyData();
@@ -402,6 +426,7 @@ export function TopologyCanvas({
       ? kbComponents
       : [
           'ads1115',
+          'aht20',
           'bh1750',
           'bme280',
           'dht11',
@@ -413,6 +438,7 @@ export function TopologyCanvas({
           'relay-module-5v',
           'sg90-servo',
           'ssd1306-oled',
+          'vl53l0x',
           'ws2812b-strip',
         ];
 
@@ -985,8 +1011,43 @@ export function TopologyCanvas({
             </div>
           )}
 
-          {selectedTarget.kind === 'module' && (
+          {selectedTarget.kind === 'module' && (() => {
+            const selAlloc = allocations.find((a) => a.component_id === selectedTarget.id);
+            const availAddrs = selAlloc?.available_i2c_addresses ?? [];
+            return (
             <div className="stack-col">
+              {selAlloc?.protocol === 'I2C' && availAddrs.length > 0 && (
+                <div
+                  data-testid="topo-i2c-remapper"
+                  style={{
+                    padding: '8px',
+                    borderRadius: 6,
+                    background: '#0b1220',
+                    border: '1px solid #1e293b',
+                  }}
+                >
+                  <label className="field-label">
+                    I2C Address Jumper ({availAddrs.length > 1 ? 'Remappable' : 'Fixed'})
+                    <select
+                      className="select-input mono"
+                      data-testid="topo-i2c-addr-select"
+                      value={selAlloc.i2c_address ?? availAddrs[0]}
+                      disabled={availAddrs.length <= 1}
+                      onChange={(e) => {
+                        const nextAddr = e.target.value;
+                        setI2cOverrides((prev) => ({ ...prev, [selectedTarget.id]: nextAddr }));
+                        setStatusMsg(`Remapped ${selectedTarget.id} I2C address -> ${nextAddr}`);
+                      }}
+                    >
+                      {availAddrs.map((addr) => (
+                        <option key={addr} value={addr}>
+                          {addr}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               <div className="hint-text">
                 Quick 2-Point Calibration for <code>{selectedTarget.id}</code> (writes{' '}
                 <code>include/calibration_*.h</code> directly to <code>{projectPath}</code>):
@@ -1034,7 +1095,8 @@ export function TopologyCanvas({
                 Compute &amp; Export Calibration Header
               </button>
             </div>
-          )}
+            );
+          })()}
 
           {selectedTarget.kind !== 'pin' && selectedTarget.kind !== 'module' && (
             <div className="hint-text">

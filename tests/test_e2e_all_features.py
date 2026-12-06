@@ -718,3 +718,103 @@ async def test_v260_protocol_crc_and_modbus_rtu(tmp_path: pathlib.Path) -> None:
             )
         ).json()
         assert ver_bad["ok"] is True and ver_bad["crc_valid"] is False
+
+
+@pytest.mark.asyncio
+async def test_v270_serial_macros_i2c_remapper_and_kb_components(tmp_path: pathlib.Path) -> None:
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v270.sqlite",
+        port=8796,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8796"
+    ) as client:
+        # 1. Verify 2 new KB components (total >= 15 components)
+        cat = (await client.get("/api/kb/catalog", headers=headers)).json()
+        for cid in ("aht20", "vl53l0x"):
+            assert cid in cat["components"]
+        assert len(cat["components"]) >= 15
+
+        # 2. Serial Command Macros CRUD (seeded defaults + add + delete)
+        m_list = (await client.get("/api/serial/macros", headers=headers)).json()
+        assert m_list["ok"] is True and len(m_list["macros"]) >= 5
+
+        m_add = (
+            await client.post(
+                "/api/serial/macros",
+                json={"name": "Read Status", "payload": "STATUS?", "category": "custom"},
+                headers=headers,
+            )
+        ).json()
+        assert m_add["ok"] is True and m_add["id"] > 0
+
+        m_del = (
+            await client.post(
+                "/api/serial/macros/delete",
+                json={"id": m_add["id"]},
+                headers=headers,
+            )
+        ).json()
+        assert m_del["ok"] is True
+
+        # 3. I2C Address Conflict detection & Remapper resolution (ina219 0x40 vs ina226 0x40 -> 0x41)
+        rec = (
+            await client.post(
+                "/api/wiring/recommend",
+                json={"board_id": "esp32-devkit-v1", "component_ids": ["ina219", "ina226"]},
+                headers=headers,
+            )
+        ).json()
+        assert rec["ok"] is True
+        ina226_alloc = next(a for a in rec["allocations"] if a["component_id"] == "ina226")
+        assert "0x40" in ina226_alloc["available_i2c_addresses"]
+        assert "0x41" in ina226_alloc["available_i2c_addresses"]
+
+        # Default 0x40 + 0x40 -> I2C_ADDRESS_CONFLICT hazard
+        conflict = (
+            await client.post(
+                "/api/wiring/validate",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "connections": [
+                        {"pin": "GPIO21", "component_id": "ina219", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
+                        {"pin": "GPIO21", "component_id": "ina226", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
+                    ],
+                },
+                headers=headers,
+            )
+        ).json()
+        assert conflict["valid"] is False
+        assert any("I2C_ADDRESS_CONFLICT" in h for h in conflict["hazards"])
+
+        # Remap ina226 -> 0x41 -> valid=True and codegen uses 0x41!
+        resolved = (
+            await client.post(
+                "/api/wiring/validate",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "connections": [
+                        {"pin": "GPIO21", "component_id": "ina219", "signal_voltage_v": 3.3, "i2c_address": "0x40"},
+                        {"pin": "GPIO21", "component_id": "ina226", "signal_voltage_v": 3.3, "i2c_address": "0x41"},
+                    ],
+                },
+                headers=headers,
+            )
+        ).json()
+        assert resolved["valid"] is True
+
+        ina226_alloc["i2c_address"] = "0x41"
+        sk = (
+            await client.post(
+                "/api/codegen/wiring-sketch",
+                json={"board_id": "esp32-devkit-v1", "allocations": rec["allocations"]},
+                headers=headers,
+            )
+        ).json()
+        assert sk["ok"] is True and "ADDR_INA226 = 0x41" in sk["code"]

@@ -36,7 +36,7 @@ flowchart LR
     Engine <--> Mux["Single-Owner Serial Multiplexer\n(Auto-release COM on flash)"]
     Engine <--> PIO["PlatformIO & esptool Wrapper\n(shell=False, sandboxed)"]
     Engine <--> DB["SQLite WAL Cache\n(Telemetry, Rules, Dashboards, Calibration)"]
-    Engine <--> KB["Verified JSON Knowledge Base\n(6 Boards, 13 Components, Safety Rules)"]
+    Engine <--> KB["Verified JSON Knowledge Base\n(6 Boards, 15 Components, Safety Rules)"]
     Mux <--> MCU["Target MCUs\n(ESP32 / ESP32-C3 / S3 / C6 / Arduino)"]
     Mux <--> Bridge["Optional Diagnostic Bridge\n(INA219 / INA226 NDJSON v1.1)"]
 ```
@@ -75,7 +75,7 @@ All board pinouts, voltage limits, strapping pin warnings, and component power r
 | `arduino-mega-2560` | ATmega2560 | 5.0V | Extended GPIO, 4x Hardware UART |
 
 ### Components (`knowledge-base/components/`)
-`ads1115`, `bh1750`, `bme280`, `dht11`, `ds18b20`, `hc-sr04`, `ina219`, `ina226`, `mpu6050`, `relay-module-5v`, `sg90-servo`, `ssd1306-oled`, `ws2812b-strip`
+`ads1115`, `aht20`, `bh1750`, `bme280`, `dht11`, `ds18b20`, `hc-sr04`, `ina219`, `ina226`, `mpu6050`, `relay-module-5v`, `sg90-servo`, `ssd1306-oled`, `vl53l0x`, `ws2812b-strip`
 
 ---
 
@@ -221,10 +221,10 @@ void loop() {
 Run the full automated verification suite locally (matches [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
 ```bash
-# 1. Validate all 21 Knowledge Base JSON files against schemas
+# 1. Validate all 23 Knowledge Base JSON files against schemas
 services/mcp-engine/.venv/bin/python tests/validate_knowledge_base.py
 
-# 2. Backend Lint, Typecheck & Unit/E2E Tests (20 tests)
+# 2. Backend Lint, Typecheck & Unit/E2E Tests (21 tests)
 cd services/mcp-engine
 .venv/bin/ruff check mcp_engine
 .venv/bin/mypy mcp_engine

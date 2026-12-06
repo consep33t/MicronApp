@@ -254,13 +254,22 @@ class KnowledgeBase:
                 continue
             proto = str(comp.get("protocol", "")).upper()
             if "I2C" in proto and i2c_sda and i2c_scl:
+                default_addr = comp.get("default_i2c_address")
+                alt_addrs = [str(a) for a in comp.get("alternate_i2c_addresses", []) if a]
+                avail_addrs: list[str] = []
+                if default_addr:
+                    avail_addrs.append(str(default_addr))
+                for alt in alt_addrs:
+                    if alt not in avail_addrs:
+                        avail_addrs.append(alt)
                 allocations.append(
                     {
                         "component_id": cid,
                         "protocol": "I2C",
                         "sda": i2c_sda,
                         "scl": i2c_scl,
-                        "i2c_address": comp.get("default_i2c_address"),
+                        "i2c_address": default_addr,
+                        "available_i2c_addresses": avail_addrs,
                     }
                 )
                 used.update({i2c_sda, i2c_scl})

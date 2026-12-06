@@ -548,7 +548,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.6.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.7.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1477,6 +1477,26 @@ def create_app(
     @api.post("/api/tools/modbus-verify")
     async def api_tools_modbus_verify(body: dict[str, Any]) -> dict[str, Any]:
         return verify_modbus_rtu_frame(hex_frame=str(body.get("hex_frame", "")))
+
+    @api.get("/api/serial/macros")
+    async def api_serial_macros_list() -> dict[str, Any]:
+        return {"ok": True, "macros": state.lab.list_serial_macros()}
+
+    @api.post("/api/serial/macros")
+    async def api_serial_macros_create(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return state.lab.create_serial_macro(
+                name=str(body.get("name", "")),
+                payload=str(body.get("payload", "")),
+                category=str(body.get("category", "custom")),
+                append_newline=bool(body.get("append_newline", True)),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.post("/api/serial/macros/delete")
+    async def api_serial_macros_delete(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.delete_serial_macro(int(body.get("id", 0)))
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

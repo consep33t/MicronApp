@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { SerialLine } from '../types';
+
+interface SerialMacro {
+  id: number;
+  name: string;
+  payload: string;
+  category: string;
+  append_newline: boolean;
+}
 
 interface CrashDecodeResult {
   ok: boolean;
@@ -257,6 +265,67 @@ export function SerialMonitor({
   const [crashBusy, setCrashBusy] = useState(false);
   const [crashResult, setCrashResult] = useState<CrashDecodeResult | null>(null);
 
+  // Quick-Send Serial Macros Deck (SQLite-persisted)
+  const [macrosOpen, setMacrosOpen] = useState(false);
+  const [macros, setMacros] = useState<SerialMacro[]>([]);
+  const [newMacroName, setNewMacroName] = useState('');
+  const [newMacroPayload, setNewMacroPayload] = useState('');
+
+  const loadMacros = useCallback(async () => {
+    if (!sessionToken) return;
+    try {
+      const res = await fetch(`${apiBase}/api/serial/macros`, {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok: boolean; macros?: SerialMacro[] };
+        if (data.ok && data.macros) setMacros(data.macros);
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [apiBase, sessionToken]);
+
+  useEffect(() => {
+    if (macrosOpen) {
+      void loadMacros();
+    }
+  }, [loadMacros, macrosOpen]);
+
+  const addMacro = async () => {
+    if (!newMacroName.trim() || !newMacroPayload.trim()) return;
+    const res = await fetch(`${apiBase}/api/serial/macros`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${sessionToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: newMacroName.trim(),
+        payload: newMacroPayload.trim(),
+        category: 'custom',
+        append_newline: true,
+      }),
+    });
+    if (res.ok) {
+      setNewMacroName('');
+      setNewMacroPayload('');
+      await loadMacros();
+    }
+  };
+
+  const removeMacro = async (id: number) => {
+    await fetch(`${apiBase}/api/serial/macros/delete`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${sessionToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id }),
+    });
+    await loadMacros();
+  };
+
   const ports = availablePorts.length > 0 ? availablePorts : [activePort];
 
   const matchCount = useMemo(() => {
@@ -395,6 +464,14 @@ export function SerialMonitor({
         <div className="btn-row" style={{ gap: 6 }}>
           <button
             type="button"
+            className={macrosOpen ? 'btn-sm tab-active' : 'btn-sm'}
+            data-testid="serial-macros-toggle"
+            onClick={() => setMacrosOpen((v) => !v)}
+          >
+            Macros
+          </button>
+          <button
+            type="button"
             className="btn-sm"
             data-testid="serial-export-log"
             onClick={handleExportTxt}
@@ -424,6 +501,72 @@ export function SerialMonitor({
           </button>
         </div>
       </div>
+
+      {macrosOpen && (
+        <div
+          data-testid="serial-macros-deck"
+          style={{
+            padding: '6px 10px',
+            background: '#0b1220',
+            borderBottom: '1px solid #1e293b',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <div className="inline-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+            {macros.map((m) => (
+              <div key={m.id} className="inline-row" style={{ gap: 2 }}>
+                <button
+                  type="button"
+                  className="btn-sm mono"
+                  title={`Send "${m.payload}" to ${activePort}`}
+                  disabled={pausedPort === activePort}
+                  onClick={() => onSend(activePort, m.payload)}
+                >
+                  ▶ {m.name}
+                </button>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  style={{ padding: '2px 5px', opacity: 0.7 }}
+                  title={`Delete macro ${m.name}`}
+                  onClick={() => void removeMacro(m.id)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="inline-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <input
+              className="text-input"
+              data-testid="macro-name-input"
+              style={{ width: 135, padding: '3px 7px', fontSize: 11.5 }}
+              placeholder="Macro label..."
+              value={newMacroName}
+              onChange={(e) => setNewMacroName(e.target.value)}
+            />
+            <input
+              className="text-input mono flex-grow"
+              data-testid="macro-payload-input"
+              style={{ padding: '3px 7px', fontSize: 11.5 }}
+              placeholder="Command payload (e.g. AT+CWJAP? or ML:V1=128)..."
+              value={newMacroPayload}
+              onChange={(e) => setNewMacroPayload(e.target.value)}
+            />
+            <button
+              type="button"
+              className="btn-accent"
+              data-testid="macro-add-btn"
+              onClick={() => void addMacro()}
+              disabled={!newMacroName.trim() || !newMacroPayload.trim()}
+            >
+              + Save Macro
+            </button>
+          </div>
+        </div>
+      )}
 
       {!splitMode ? (
         <SingleSerialPane
