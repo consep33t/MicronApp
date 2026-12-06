@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useWorkbenchLayout } from '../hooks/useWorkbenchLayout';
 import type { BoardPinMeta, ConnectedDevice, TelemetrySnapshot } from '../types';
 
 interface LivePinState {
@@ -84,6 +85,13 @@ export function TopologyCanvas({
   onFilesUpdated,
 }: TopologyCanvasProps) {
   const [selectedModules, setSelectedModules] = useState<string[]>(['bme280', 'ssd1306-oled', 'ina219']);
+  const {
+    layout: panelLayout,
+    startResizeLeft,
+    startResizeRight,
+    toggleLeft,
+    toggleRight,
+  } = useWorkbenchLayout('micron_topo_layout_v1');
   const [allocations, setAllocations] = useState<WiringAlloc[]>([]);
   const [violations, setViolations] = useState<SafetyViolation[]>([]);
   const [estimatedMa, setEstimatedMa] = useState<number>(0);
@@ -361,8 +369,35 @@ export function TopologyCanvas({
 
   return (
     <div className="wb-shell">
-      {/* Left Rail: Modules, Power & Serial Connection */}
-      <aside className="wb-rail">
+      {/* Left Rail: Modules, Power & Serial Connection (Resizable & Collapsible) */}
+      {panelLayout.leftCollapsed ? (
+        <div className="collapsed-rail collapsed-rail-left" data-testid="topo-left-collapsed">
+          <button
+            type="button"
+            className="collapsed-rail-btn"
+            aria-label="Expand Modules Rail"
+            title="Expand Modules Rail"
+            onClick={toggleLeft}
+          >
+            »
+          </button>
+          <span className="collapsed-rail-label">Modules</span>
+        </div>
+      ) : (
+        <>
+          <aside className="wb-rail" data-testid="topo-left-rail" style={{ width: `${panelLayout.leftWidth}px` }}>
+            <div className="rail-top-bar">
+              <span>Hardware &amp; Modules</span>
+              <button
+                type="button"
+                className="collapsed-rail-btn"
+                aria-label="Minimize Modules Rail"
+                title="Minimize Left Rail"
+                onClick={toggleLeft}
+              >
+                «
+              </button>
+            </div>
         <div className="wb-section">
           <div className="wb-section-title">
             <span>Hardware Port</span>
@@ -453,12 +488,25 @@ export function TopologyCanvas({
             </div>
           ))}
         </div>
-      </aside>
+          </aside>
+          <div
+            className="resizer-v"
+            data-testid="topo-left-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize left rail"
+            onMouseDown={(ev) => startResizeLeft(ev.clientX)}
+          />
+        </>
+      )}
 
       {/* Center Interactive Hardware Schematic Canvas */}
       <section className="wb-canvas-area">
         <div className="wb-canvas-header">
           <div className="inline-row">
+            <button className="btn-sm" onClick={toggleLeft} title="Toggle Left Modules Rail">
+              {panelLayout.leftCollapsed ? '» Modules' : '« Modules'}
+            </button>
             <strong style={{ fontSize: 13 }}>Interactive Circuit, Pinout &amp; Data-Flow Schematic</strong>
             <span className="badge-muted">{wires.length} wires</span>
             <span className="badge-ok">{livePinsMap.size} live pins</span>
@@ -477,6 +525,9 @@ export function TopologyCanvas({
             </button>
             <button className="btn-accent" onClick={() => void installMicronLink()}>
               Install MicronLink Lib
+            </button>
+            <button className="btn-sm" onClick={toggleRight} title="Toggle Right Inspector">
+              {panelLayout.rightCollapsed ? '« Inspector' : 'Inspector »'}
             </button>
           </div>
         </div>
@@ -748,10 +799,7 @@ export function TopologyCanvas({
               <text x="836" y="326" fill="#f59e0b" fontSize="12" fontWeight="700">
                 ELECTRICAL DIAGNOSTIC BRIDGE
               </text>
-              <div className="hint-text tabular-nums">
-            Est. Peak Current Budget: <strong>{estimatedMa.toFixed(1)} mA</strong> / 500 mA USB
-          </div>
-          {isPowerLive ? (
+              {isPowerLive ? (
                 <>
                   <text x="836" y="348" fill="#f8fafc" fontSize="12">
                     {telemetry.bus_v?.toFixed(2)} V | {telemetry.current_ma?.toFixed(1)} mA
@@ -775,8 +823,43 @@ export function TopologyCanvas({
         </div>
       </section>
 
-      {/* Right Inspector: Selected Pin / Module / Inline Calibration */}
-      <aside className="wb-inspector">
+      {/* Right Inspector: Selected Pin / Module / Inline Calibration (Resizable & Collapsible) */}
+      {panelLayout.rightCollapsed ? (
+        <div className="collapsed-rail collapsed-rail-right" data-testid="topo-right-collapsed">
+          <button
+            type="button"
+            className="collapsed-rail-btn"
+            aria-label="Expand Pin Inspector"
+            title="Expand Inspector Rail"
+            onClick={toggleRight}
+          >
+            «
+          </button>
+          <span className="collapsed-rail-label">Inspector</span>
+        </div>
+      ) : (
+        <>
+          <div
+            className="resizer-v"
+            data-testid="topo-right-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize right inspector"
+            onMouseDown={(ev) => startResizeRight(ev.clientX)}
+          />
+          <aside className="wb-inspector" data-testid="topo-right-rail" style={{ width: `${panelLayout.rightWidth}px` }}>
+            <div className="rail-top-bar">
+              <span>Pin Inspector</span>
+              <button
+                type="button"
+                className="collapsed-rail-btn"
+                aria-label="Minimize Pin Inspector"
+                title="Minimize Right Rail"
+                onClick={toggleRight}
+              >
+                »
+              </button>
+            </div>
         <div className="wb-section">
           <div className="wb-section-title">
             <span>Node &amp; Pin Inspector</span>
@@ -912,7 +995,9 @@ export function TopologyCanvas({
             </table>
           </div>
         </div>
-      </aside>
+          </aside>
+        </>
+      )}
     </div>
   );
 }

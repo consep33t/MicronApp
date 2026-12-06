@@ -1844,3 +1844,167 @@ a:focus-visible {
   color: #6ee7b7;
   border: 1px solid rgba(16, 185, 129, 0.48);
 }
+
+
+/* ==========================================================================
+   Collapsed Edge Rail Strips, 3-Edge Widget Resize Handles & Resizable Splits
+   ========================================================================== */
+
+.collapsed-rail {
+  width: 34px;
+  flex-shrink: 0;
+  background: #0d1424;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 4px;
+  gap: 12px;
+}
+
+.collapsed-rail-left {
+  border-right: 1px solid #1b263b;
+}
+
+.collapsed-rail-right {
+  border-left: 1px solid #1b263b;
+}
+
+.collapsed-rail-btn {
+  width: 24px;
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid #29364f;
+  background: #162033;
+  color: #cbd5e1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.collapsed-rail-btn:hover {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.collapsed-rail-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #64748b;
+  user-select: none;
+}
+
+.rail-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #1b263b;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+/* 3-Edge Direct Resize Handles on Controller Cards */
+.ctrl-resize-e {
+  position: absolute;
+  top: 12px;
+  right: 0;
+  bottom: 20px;
+  width: 7px;
+  cursor: ew-resize;
+  z-index: 5;
+  transition: background 0.12s ease;
+}
+
+.ctrl-resize-e:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.ctrl-resize-s {
+  position: absolute;
+  left: 12px;
+  right: 20px;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
+  z-index: 5;
+  transition: background 0.12s ease;
+}
+
+.ctrl-resize-s:hover {
+  background: rgba(56, 189, 248, 0.45);
+}
+
+.ctrl-resize-se {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 22px;
+  height: 22px;
+  cursor: nwse-resize;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  border-radius: 5px;
+  font-size: 12px;
+  background: rgba(22, 32, 51, 0.92);
+  border: 1px solid #2b3c59;
+}
+
+.ctrl-resize-se:hover {
+  color: #f8fafc;
+  background: #2563eb;
+  border-color: #60a5fa;
+}
+
+/* Resizable 2-Pane Split for /lab */
+.lab-resizable-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px;
+  gap: 0;
+}
+
+.lab-split-pane {
+  min-width: 240px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.lab-split-resizer {
+  width: 10px;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.lab-split-resizer::after {
+  content: '';
+  width: 3px;
+  height: 44px;
+  border-radius: 999px;
+  background: #26354f;
+  transition: background 0.14s ease;
+}
+
+.lab-split-resizer:hover::after {
+  background: #38bdf8;
+}

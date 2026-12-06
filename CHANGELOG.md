@@ -2,6 +2,13 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.3.0] - 2026-12-06
+### Fixed & Added
+- **Collision-Free Live Grid Engine (`apps/desktop/src/utils/gridLayout.ts`)**: Fixed widget overlap bug when dragging, resizing, or dropping palette items onto occupied cells; neighboring widgets now shift down automatically in real-time during drag/resize so zero pairs overlap.
+- **Direct 3-Edge Widget Resize (`/controller`)**: Added live right-edge (`ew-resize`), bottom-edge (`ns-resize`), and corner (`nwse-resize`) resize handles updating widget dimensions immediately while dragging.
+- **Resizable & Auto-Minimizing Sidebars Across All 4 Workspaces (`useWorkbenchLayout.ts`)**: Added draggable vertical resizer splitters, 1-click minimize (`«`/`»`) into 34px collapsed edge strips, and responsive auto-minimize (`< 1200px` Right, `< 960px` Left + Right) on `/`, `/controller`, `/topology`, and `/lab`.
+- **Topology SVG Markup Fix**: Removed stray HTML `<div>` inside `<svg>` in `TopologyCanvas.tsx`.
+
 ## [2.2.0] - 2026-12-06
 ### Added
 - **Real Drag-and-Drop & Resizable 12-Column Controller Canvas (`/controller`)**: Added true pointer drag-to-move (`⋮⋮` handle with live cyan blueprint snap ghost), bottom-right corner resizing (`↘`, `w: 2–12`, `h: 1–4`), HTML5 drag-from-palette onto any grid cell, **Edit Layout / Live Run lock toggle**, per-widget accent color swatches, Duplicate action, collapsible Palette & Inspector rails, and SQLite-persisted multi-dashboard profiles (`GET /api/enterprise/dashboards`, `POST /api/enterprise/dashboard/delete`).

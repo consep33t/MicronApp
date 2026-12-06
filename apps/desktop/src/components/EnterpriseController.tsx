@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWorkbenchLayout } from '../hooks/useWorkbenchLayout';
 import type { ConnectedDevice, TelemetrySnapshot } from '../types';
+import { GRID_COLS, resolveGridCollisions } from '../utils/gridLayout';
 
 type WidgetKind =
   | 'switch'
@@ -74,7 +76,6 @@ interface EnterpriseControllerProps {
   onFilesUpdated: () => void;
 }
 
-const GRID_COLS = 12;
 const ROW_STEP_PX = 124; // 112px row + 12px gap
 
 const ACCENT_PRESETS = ['#38bdf8', '#10b981', '#f59e0b', '#a855f7', '#ef4444', '#ec4899'];
@@ -211,42 +212,44 @@ const PALETTE_ITEMS: { kind: WidgetKind; label: string; hint: string; w: number;
 function normalizeWidgetLayout(rawWidgets: Partial<ControllerWidget>[]): ControllerWidget[] {
   let cursorX = 1;
   let cursorY = 1;
-  return rawWidgets.map((raw, idx) => {
-    const kind = (raw.kind ?? 'switch') as WidgetKind;
-    const defMeta = PALETTE_ITEMS.find((p) => p.kind === kind);
-    const w = Math.max(2, Math.min(GRID_COLS, Number(raw.w ?? defMeta?.w ?? 4)));
-    const h = Math.max(1, Math.min(4, Number(raw.h ?? defMeta?.h ?? 2)));
-    let x = Number(raw.x);
-    let y = Number(raw.y);
-    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 1 || y < 1) {
-      if (cursorX + w - 1 > GRID_COLS) {
-        cursorX = 1;
-        cursorY += 2;
+  return resolveGridCollisions(
+    rawWidgets.map((raw, idx) => {
+      const kind = (raw.kind ?? 'switch') as WidgetKind;
+      const defMeta = PALETTE_ITEMS.find((p) => p.kind === kind);
+      const w = Math.max(2, Math.min(GRID_COLS, Number(raw.w ?? defMeta?.w ?? 4)));
+      const h = Math.max(1, Math.min(4, Number(raw.h ?? defMeta?.h ?? 2)));
+      let x = Number(raw.x);
+      let y = Number(raw.y);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 1 || y < 1) {
+        if (cursorX + w - 1 > GRID_COLS) {
+          cursorX = 1;
+          cursorY += 2;
+        }
+        x = cursorX;
+        y = cursorY;
+        cursorX += w;
       }
-      x = cursorX;
-      y = cursorY;
-      cursorX += w;
-    }
-    x = Math.max(1, Math.min(GRID_COLS - w + 1, Math.round(x)));
-    y = Math.max(1, Math.round(y));
-    return {
-      id: raw.id ?? `w-${idx}-${Date.now()}`,
-      title: raw.title ?? `Widget ${idx + 1}`,
-      kind,
-      vpin: raw.vpin ?? `V${idx}`,
-      topic: raw.topic ?? `iot/micronlink/node/V${idx}`,
-      x,
-      y,
-      w,
-      h,
-      accent: raw.accent ?? '#38bdf8',
-      min: raw.min ?? 0,
-      max: raw.max ?? (kind === 'slider' ? 255 : 100),
-      unit: raw.unit ?? '',
-      calProfileId: raw.calProfileId ?? null,
-      value: raw.value ?? 0,
-    };
-  });
+      x = Math.max(1, Math.min(GRID_COLS - w + 1, Math.round(x)));
+      y = Math.max(1, Math.round(y));
+      return {
+        id: raw.id ?? `w-${idx}-${Date.now()}`,
+        title: raw.title ?? `Widget ${idx + 1}`,
+        kind,
+        vpin: raw.vpin ?? `V${idx}`,
+        topic: raw.topic ?? `iot/micronlink/node/V${idx}`,
+        x,
+        y,
+        w,
+        h,
+        accent: raw.accent ?? '#38bdf8',
+        min: raw.min ?? 0,
+        max: raw.max ?? (kind === 'slider' ? 255 : 100),
+        unit: raw.unit ?? '',
+        calProfileId: raw.calProfileId ?? null,
+        value: raw.value ?? 0,
+      };
+    }),
+  );
 }
 
 export function EnterpriseController({
@@ -266,8 +269,13 @@ export function EnterpriseController({
 }: EnterpriseControllerProps) {
   const [subTab, setSubTab] = useState<'dashboard' | 'rules' | 'fleet'>('dashboard');
   const [editMode, setEditMode] = useState<boolean>(true);
-  const [showLeftRail, setShowLeftRail] = useState<boolean>(true);
-  const [showInspector, setShowInspector] = useState<boolean>(true);
+  const {
+    layout: panelLayout,
+    startResizeLeft,
+    startResizeRight,
+    toggleLeft,
+    toggleRight,
+  } = useWorkbenchLayout('micron_ctrl_layout_v1');
 
   const [dashboardName, setDashboardName] = useState<string>('default');
   const [dashboards, setDashboards] = useState<DashboardMeta[]>([{ name: 'default', updated_at: '' }]);
@@ -438,7 +446,7 @@ export function EnterpriseController({
       calProfileId: null,
       value: kind === 'rgb' ? '#38bdf8' : kind === 'joystick' ? 'STOP' : 0,
     };
-    setWidgets((prev) => [...prev, created]);
+    setWidgets((prev) => resolveGridCollisions([...prev, created], created.id));
     setSelectedId(created.id);
     setSubTab('dashboard');
     setStatusMsg(`Added ${created.title} at grid (${col}, ${row}) size ${w}x${h}.`);
@@ -454,7 +462,7 @@ export function EnterpriseController({
     return { col, row, colPx };
   };
 
-  // REAL Pointer Drag-to-Move on 12-Column Grid
+  // REAL Pointer Drag-to-Move with live real-time collision avoidance
   const startWidgetDrag = (ev: React.MouseEvent, widget: ControllerWidget) => {
     if (!editMode) return;
     ev.preventDefault();
@@ -476,9 +484,19 @@ export function EnterpriseController({
     const onMove = (moveEv: MouseEvent) => {
       const dCols = Math.round((moveEv.clientX - startX) / colPx);
       const dRows = Math.round((moveEv.clientY - startY) / ROW_STEP_PX);
-      latestX = Math.max(1, Math.min(GRID_COLS - widget.w + 1, initCol + dCols));
-      latestY = Math.max(1, initRow + dRows);
-      setGhostRect({ x: latestX, y: latestY, w: widget.w, h: widget.h });
+      const nextX = Math.max(1, Math.min(GRID_COLS - widget.w + 1, initCol + dCols));
+      const nextY = Math.max(1, initRow + dRows);
+      if (nextX !== latestX || nextY !== latestY) {
+        latestX = nextX;
+        latestY = nextY;
+        setGhostRect({ x: latestX, y: latestY, w: widget.w, h: widget.h });
+        setWidgets((prev) =>
+          resolveGridCollisions(
+            prev.map((w) => (w.id === widget.id ? { ...w, x: latestX, y: latestY } : w)),
+            widget.id,
+          ),
+        );
+      }
     };
 
     const onUp = () => {
@@ -487,7 +505,10 @@ export function EnterpriseController({
       setDraggingId(null);
       setGhostRect(null);
       setWidgets((prev) =>
-        prev.map((w) => (w.id === widget.id ? { ...w, x: latestX, y: latestY } : w)),
+        resolveGridCollisions(
+          prev.map((w) => (w.id === widget.id ? { ...w, x: latestX, y: latestY } : w)),
+          widget.id,
+        ),
       );
       setStatusMsg(`Moved "${widget.title}" -> col ${latestX}, row ${latestY}`);
     };
@@ -496,8 +517,12 @@ export function EnterpriseController({
     window.addEventListener('mouseup', onUp);
   };
 
-  // REAL Corner Pointer Resize (w: 2..12, h: 1..4)
-  const startWidgetResize = (ev: React.MouseEvent, widget: ControllerWidget) => {
+  // REAL 3-Edge Direct Resize (Right Edge 'e', Bottom Edge 's', Corner 'se') with live collision push
+  const startWidgetResize = (
+    ev: React.MouseEvent,
+    widget: ControllerWidget,
+    axis: 'e' | 's' | 'se',
+  ) => {
     if (!editMode) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -515,11 +540,21 @@ export function EnterpriseController({
     setGhostRect({ x: widget.x, y: widget.y, w: initW, h: initH });
 
     const onMove = (moveEv: MouseEvent) => {
-      const dCols = Math.round((moveEv.clientX - startX) / colPx);
-      const dRows = Math.round((moveEv.clientY - startY) / ROW_STEP_PX);
-      latestW = Math.max(2, Math.min(GRID_COLS - widget.x + 1, initW + dCols));
-      latestH = Math.max(1, Math.min(4, initH + dRows));
-      setGhostRect({ x: widget.x, y: widget.y, w: latestW, h: latestH });
+      const dCols = axis === 's' ? 0 : Math.round((moveEv.clientX - startX) / colPx);
+      const dRows = axis === 'e' ? 0 : Math.round((moveEv.clientY - startY) / ROW_STEP_PX);
+      const nextW = Math.max(2, Math.min(GRID_COLS - widget.x + 1, initW + dCols));
+      const nextH = Math.max(1, Math.min(4, initH + dRows));
+      if (nextW !== latestW || nextH !== latestH) {
+        latestW = nextW;
+        latestH = nextH;
+        setGhostRect({ x: widget.x, y: widget.y, w: latestW, h: latestH });
+        setWidgets((prev) =>
+          resolveGridCollisions(
+            prev.map((w) => (w.id === widget.id ? { ...w, w: latestW, h: latestH } : w)),
+            widget.id,
+          ),
+        );
+      }
     };
 
     const onUp = () => {
@@ -527,7 +562,10 @@ export function EnterpriseController({
       window.removeEventListener('mouseup', onUp);
       setGhostRect(null);
       setWidgets((prev) =>
-        prev.map((w) => (w.id === widget.id ? { ...w, w: latestW, h: latestH } : w)),
+        resolveGridCollisions(
+          prev.map((w) => (w.id === widget.id ? { ...w, w: latestW, h: latestH } : w)),
+          widget.id,
+        ),
       );
       setStatusMsg(`Resized "${widget.title}" -> ${latestW}x${latestH}`);
     };
@@ -567,14 +605,22 @@ export function EnterpriseController({
       title: `${selectedWidget.title} (Copy)`,
       y: selectedWidget.y + selectedWidget.h,
     };
-    setWidgets((prev) => [...prev, copy]);
+    setWidgets((prev) => resolveGridCollisions([...prev, copy], copy.id));
     setSelectedId(copy.id);
     setStatusMsg(`Duplicated "${selectedWidget.title}".`);
   };
 
   const updateSelected = (patch: Partial<ControllerWidget>) => {
     if (!selectedId) return;
-    setWidgets((prev) => prev.map((w) => (w.id === selectedId ? { ...w, ...patch } : w)));
+    const touchesGrid =
+      patch.x !== undefined ||
+      patch.y !== undefined ||
+      patch.w !== undefined ||
+      patch.h !== undefined;
+    setWidgets((prev) => {
+      const updated = prev.map((w) => (w.id === selectedId ? { ...w, ...patch } : w));
+      return touchesGrid ? resolveGridCollisions(updated, selectedId) : updated;
+    });
   };
 
   const removeWidget = (id: string) => {
@@ -694,9 +740,35 @@ export function EnterpriseController({
 
   return (
     <div className="wb-shell">
-      {/* Left Workbench Rail (Collapsible) */}
-      {showLeftRail && (
-        <aside className="wb-rail">
+      {/* Left Workbench Rail (Resizable & Collapsible to 34px Strip) */}
+      {panelLayout.leftCollapsed ? (
+        <div className="collapsed-rail collapsed-rail-left" data-testid="ctrl-left-collapsed">
+          <button
+            type="button"
+            className="collapsed-rail-btn"
+            aria-label="Expand Left Palette"
+            title="Expand Palette Rail"
+            onClick={toggleLeft}
+          >
+            »
+          </button>
+          <span className="collapsed-rail-label">Palette</span>
+        </div>
+      ) : (
+        <>
+          <aside className="wb-rail" data-testid="ctrl-left-rail" style={{ width: `${panelLayout.leftWidth}px` }}>
+            <div className="rail-top-bar">
+              <span>Hardware &amp; Palette</span>
+              <button
+                type="button"
+                className="collapsed-rail-btn"
+                aria-label="Minimize Left Palette"
+                title="Minimize Left Rail"
+                onClick={toggleLeft}
+              >
+                «
+              </button>
+            </div>
           <div className="wb-section">
             <div className="wb-section-title">
               <span>Hardware Link</span>
@@ -802,7 +874,16 @@ export function EnterpriseController({
               Install MicronLink C++ Lib
             </button>
           </div>
-        </aside>
+          </aside>
+          <div
+            className="resizer-v"
+            data-testid="ctrl-left-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize left rail"
+            onMouseDown={(ev) => startResizeLeft(ev.clientX)}
+          />
+        </>
       )}
 
       {/* Center Drag-and-Drop 12-Column Blueprint Canvas */}
@@ -811,10 +892,10 @@ export function EnterpriseController({
           <div className="inline-row">
             <button
               className="btn-sm"
-              onClick={() => setShowLeftRail((v) => !v)}
+              onClick={toggleLeft}
               title="Toggle Left Rail"
             >
-              {showLeftRail ? 'Hide Palette' : 'Show Palette'}
+              {panelLayout.leftCollapsed ? '» Palette' : '« Palette'}
             </button>
             <select
               className="select-input"
@@ -878,10 +959,10 @@ export function EnterpriseController({
             </button>
             <button
               className="btn-sm"
-              onClick={() => setShowInspector((v) => !v)}
+              onClick={toggleRight}
               title="Toggle Right Inspector"
             >
-              {showInspector ? 'Hide Inspector' : 'Show Inspector'}
+              {panelLayout.rightCollapsed ? '« Inspector' : 'Inspector »'}
             </button>
           </div>
         </div>
@@ -1229,15 +1310,31 @@ export function EnterpriseController({
                     </div>
 
                     {editMode && (
-                      <div
-                        className="ctrl-resize-handle"
-                        role="button"
-                        aria-label={`Resize ${w.title}`}
-                        title="Drag corner to resize widget"
-                        onMouseDown={(ev) => startWidgetResize(ev, w)}
-                      >
-                        ↘
-                      </div>
+                      <>
+                        <div
+                          className="ctrl-resize-e"
+                          role="separator"
+                          aria-label={`Resize width of ${w.title}`}
+                          title="Drag right edge to resize width"
+                          onMouseDown={(ev) => startWidgetResize(ev, w, 'e')}
+                        />
+                        <div
+                          className="ctrl-resize-s"
+                          role="separator"
+                          aria-label={`Resize height of ${w.title}`}
+                          title="Drag bottom edge to resize height"
+                          onMouseDown={(ev) => startWidgetResize(ev, w, 's')}
+                        />
+                        <div
+                          className="ctrl-resize-se"
+                          role="button"
+                          aria-label={`Resize ${w.title}`}
+                          title="Drag corner to resize width & height"
+                          onMouseDown={(ev) => startWidgetResize(ev, w, 'se')}
+                        >
+                          ↘
+                        </div>
+                      </>
                     )}
                   </div>
                 );
@@ -1474,9 +1571,43 @@ export function EnterpriseController({
         </div>
       </section>
 
-      {/* Right Properties Inspector Drawer (Collapsible) */}
-      {showInspector && (
-        <aside className="wb-inspector">
+      {/* Right Properties Inspector Drawer (Resizable & Collapsible to 34px Strip) */}
+      {panelLayout.rightCollapsed ? (
+        <div className="collapsed-rail collapsed-rail-right" data-testid="ctrl-right-collapsed">
+          <button
+            type="button"
+            className="collapsed-rail-btn"
+            aria-label="Expand Right Inspector"
+            title="Expand Inspector Rail"
+            onClick={toggleRight}
+          >
+            «
+          </button>
+          <span className="collapsed-rail-label">Inspector</span>
+        </div>
+      ) : (
+        <>
+          <div
+            className="resizer-v"
+            data-testid="ctrl-right-resizer"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize right inspector"
+            onMouseDown={(ev) => startResizeRight(ev.clientX)}
+          />
+          <aside className="wb-inspector" data-testid="ctrl-right-rail" style={{ width: `${panelLayout.rightWidth}px` }}>
+            <div className="rail-top-bar">
+              <span>Inspector</span>
+              <button
+                type="button"
+                className="collapsed-rail-btn"
+                aria-label="Minimize Right Inspector"
+                title="Minimize Right Rail"
+                onClick={toggleRight}
+              >
+                »
+              </button>
+            </div>
           <div className="wb-section">
             <div className="wb-section-title">
               <span>Widget Inspector</span>
@@ -1678,7 +1809,8 @@ export function EnterpriseController({
               )}
             </div>
           </div>
-        </aside>
+          </aside>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 [project]
 name = "micron-mcp-engine"
-version = "2.2.0"
+version = "2.3.0"
 description = "Core MCP Server, Single-Owner Serial Multiplexer, and PlatformIO CLI Engine for micronApp"
 readme = "README.md"
 license = { text = "MIT" }

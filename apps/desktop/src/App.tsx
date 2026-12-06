@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor, { DiffEditor } from '@monaco-editor/react';
 import './monacoWorker';
 import { AgentTerminalPanel } from './components/AgentTerminalPanel';
@@ -14,6 +14,7 @@ import { TelemetryPanel } from './components/TelemetryPanel';
 import { TopologyCanvas } from './components/TopologyCanvas';
 import { WiringAssistant } from './components/WiringAssistant';
 import { useEngineSocket } from './hooks/useEngineSocket';
+import { useWorkbenchLayout } from './hooks/useWorkbenchLayout';
 import type { BoardPinMeta, ChipDetectInfo, ConnectedDevice } from './types';
 
 type ConsoleTab = 'serial' | 'plotter' | 'build' | 'agent';
@@ -60,6 +61,13 @@ function defaultLayoutPrefs(): LayoutPrefs {
 
 export function App() {
   const [layout, setLayout] = useState<LayoutPrefs>(loadLayoutPrefs);
+  const labSplitRef = useRef<HTMLDivElement | null>(null);
+  const {
+    layout: labLayout,
+    startResizeSplit: startLabSplitResize,
+    toggleLeft: toggleLabLeft,
+    toggleRight: toggleLabRight,
+  } = useWorkbenchLayout('micron_lab_layout_v1');
   const [diffCandidate, setDiffCandidate] = useState<string | null>(null);
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('explorer');
   const [projects, setProjects] = useState<string[]>([DEFAULT_PROJECT]);
@@ -236,6 +244,24 @@ export function App() {
       // ignore storage errors
     }
   }, [layout]);
+
+  // Automatic responsive sidebar minimize on narrow viewports for main IDE
+  useEffect(() => {
+    const onWinResize = () => {
+      const vw = window.innerWidth;
+      setLayout((prev) => {
+        if (vw < 960 && (prev.showLeft || prev.showRight)) {
+          return { ...prev, showLeft: false, showRight: false };
+        }
+        if (vw < 1200 && prev.showRight) {
+          return { ...prev, showRight: false };
+        }
+        return prev;
+      });
+    };
+    window.addEventListener('resize', onWinResize);
+    return () => window.removeEventListener('resize', onWinResize);
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -440,24 +466,99 @@ export function App() {
           )}
 
           {pageRoute === '/lab' && (
-            <div className="standalone-split">
-              <IotStackStudio
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activeBoardId={activeBoardId}
-                mqttMessages={mqttMessages}
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
-              <CalibrationExperimentLab
-                apiBase={API_BASE}
-                sessionToken={sessionToken}
-                projectPath={projectPath}
-                activeBoardId={activeBoardId}
-                activePort={activePort}
-                serialLines={serialLines.map((s) => s.line)}
-                onFilesUpdated={() => void loadProjectFiles()}
-              />
+            <div className="lab-resizable-split" ref={labSplitRef} data-testid="lab-split">
+              {labLayout.leftCollapsed ? (
+                <div className="collapsed-rail collapsed-rail-left" data-testid="lab-left-collapsed">
+                  <button
+                    type="button"
+                    className="collapsed-rail-btn"
+                    aria-label="Expand IoT Studio"
+                    onClick={toggleLabLeft}
+                  >
+                    »
+                  </button>
+                  <span className="collapsed-rail-label">IoT Studio</span>
+                </div>
+              ) : (
+                <div
+                  className="lab-split-pane"
+                  data-testid="lab-left-pane"
+                  style={{
+                    width: labLayout.rightCollapsed ? '100%' : `${labLayout.splitPct}%`,
+                    flexShrink: 0,
+                  }}
+                >
+                  <div className="rail-top-bar" style={{ marginBottom: 8 }}>
+                    <span>IoT Stack Studio (MQTT / Blynk / SQLite)</span>
+                    <button
+                      type="button"
+                      className="collapsed-rail-btn"
+                      aria-label="Minimize IoT Studio"
+                      onClick={toggleLabLeft}
+                    >
+                      «
+                    </button>
+                  </div>
+                  <IotStackStudio
+                    apiBase={API_BASE}
+                    sessionToken={sessionToken}
+                    projectPath={projectPath}
+                    activeBoardId={activeBoardId}
+                    mqttMessages={mqttMessages}
+                    onFilesUpdated={() => void loadProjectFiles()}
+                  />
+                </div>
+              )}
+
+              {!labLayout.leftCollapsed && !labLayout.rightCollapsed && (
+                <div
+                  className="lab-split-resizer"
+                  data-testid="lab-center-resizer"
+                  role="separator"
+                  aria-orientation="vertical"
+                  title="Drag to resize IoT Studio vs Calibration Lab"
+                  onMouseDown={(ev) =>
+                    startLabSplitResize(ev.clientX, labSplitRef.current?.clientWidth ?? 1200)
+                  }
+                />
+              )}
+
+              {labLayout.rightCollapsed ? (
+                <div className="collapsed-rail collapsed-rail-right" data-testid="lab-right-collapsed">
+                  <button
+                    type="button"
+                    className="collapsed-rail-btn"
+                    aria-label="Expand Calibration Lab"
+                    onClick={toggleLabRight}
+                  >
+                    «
+                  </button>
+                  <span className="collapsed-rail-label">Calibration</span>
+                </div>
+              ) : (
+                <div className="lab-split-pane" data-testid="lab-right-pane" style={{ flex: 1 }}>
+                  <div className="rail-top-bar" style={{ marginBottom: 8 }}>
+                    <span>Sensor Calibration &amp; Trial-Error Lab</span>
+                    <button
+                      type="button"
+                      className="collapsed-rail-btn"
+                      aria-label="Minimize Calibration Lab"
+                      onClick={toggleLabRight}
+                    >
+                      »
+                    </button>
+                  </div>
+                  <CalibrationExperimentLab
+                    apiBase={API_BASE}
+                    sessionToken={sessionToken}
+                    projectPath={projectPath}
+                    activeBoardId={activeBoardId}
+                    activePort={activePort}
+                    serialLines={serialLines.map((s) => s.line)}
+                    onFilesUpdated={() => void loadProjectFiles()}
+                  />
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -551,10 +652,35 @@ export function App() {
       </header>
 
       <div className="workspace-flex">
-        {/* Panel 1: Sidebar Kiri (Resizable) */}
-        {layout.showLeft && (
+        {/* Panel 1: Sidebar Kiri (Resizable & Collapsible to 34px Strip) */}
+        {!layout.showLeft ? (
+          <div className="collapsed-rail collapsed-rail-left" data-testid="ide-left-collapsed">
+            <button
+              type="button"
+              className="collapsed-rail-btn"
+              aria-label="Expand Left Explorer"
+              title="Expand Explorer Sidebar"
+              onClick={() => setLayout((p) => ({ ...p, showLeft: true }))}
+            >
+              »
+            </button>
+            <span className="collapsed-rail-label">Explorer</span>
+          </div>
+        ) : (
           <>
-            <aside className="panel-left" style={{ width: `${layout.leftWidth}px` }}>
+            <aside className="panel-left" data-testid="ide-left-rail" style={{ width: `${layout.leftWidth}px` }}>
+              <div className="rail-top-bar">
+                <span>Workspace</span>
+                <button
+                  type="button"
+                  className="collapsed-rail-btn"
+                  aria-label="Minimize Left Explorer"
+                  title="Minimize Explorer Sidebar"
+                  onClick={() => setLayout((p) => ({ ...p, showLeft: false }))}
+                >
+                  «
+                </button>
+              </div>
           <div className="sidebar-tabs">
             <button
               type="button"
@@ -918,17 +1044,46 @@ export function App() {
           </section>
         </main>
 
-        {/* Panel 4: Right Telemetry & Agent Feed (Resizable) */}
-        {layout.showRight && (
+        {/* Panel 4: Right Telemetry & Agent Feed (Resizable & Collapsible to 34px Strip) */}
+        {!layout.showRight ? (
+          <div className="collapsed-rail collapsed-rail-right" data-testid="ide-right-collapsed">
+            <button
+              type="button"
+              className="collapsed-rail-btn"
+              aria-label="Expand Right Telemetry"
+              title="Expand Telemetry Sidebar"
+              onClick={() => setLayout((p) => ({ ...p, showRight: true }))}
+            >
+              «
+            </button>
+            <span className="collapsed-rail-label">Telemetry</span>
+          </div>
+        ) : (
           <>
             <div
               className="resizer-v"
+              data-testid="ide-right-resizer"
               role="separator"
               aria-orientation="vertical"
               title="Drag to resize right panel"
               onMouseDown={(e) => startHorizontalResize('right', e.clientX)}
             />
-            <div style={{ width: `${layout.rightWidth}px`, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+            <div
+              data-testid="ide-right-rail"
+              style={{ width: `${layout.rightWidth}px`, display: 'flex', flexDirection: 'column', minHeight: 0 }}
+            >
+              <div className="rail-top-bar" style={{ padding: '8px 10px', background: '#0f172a', borderLeft: '1px solid #1e293b' }}>
+                <span>Telemetry &amp; Feed</span>
+                <button
+                  type="button"
+                  className="collapsed-rail-btn"
+                  aria-label="Minimize Right Telemetry"
+                  title="Minimize Telemetry Sidebar"
+                  onClick={() => setLayout((p) => ({ ...p, showRight: false }))}
+                >
+                  »
+                </button>
+              </div>
               <TelemetryPanel
                 apiBase={API_BASE}
                 sessionToken={sessionToken}
