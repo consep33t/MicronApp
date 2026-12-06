@@ -1,0 +1,23 @@
+{
+  "component_id": "ds18b20",
+  "name": "Maxim/Analog Devices DS18B20 1-Wire Digital Temperature Sensor",
+  "category": "environment_sensor",
+  "supply_voltage_v": [3.0, 5.5],
+  "logic_voltage_v": [3.0, 5.5],
+  "typical_current_ma": 1.0,
+  "peak_current_ma": 1.5,
+  "protocol": "1-Wire",
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": true,
+  "requires_external_driver": false,
+  "pins": ["GND", "DQ", "VDD"],
+  "wiring_notes": "Wajib resistor pull-up eksternal 4.7k Ohm antara jalur DQ dan VDD (3.3V pada ESP32). Mendukung multi-sensor pada 1 jalur data dengan 64-bit ROM address (family code 0x28).",
+  "recommended_library": "milesburton/DallasTemperature",
+  "provenance": {
+    "source_url": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf",
+    "datasheet_rev": "Analog Devices / Maxim Integrated DS18B20 Rev 6",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

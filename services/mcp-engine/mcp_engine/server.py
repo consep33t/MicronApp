@@ -29,6 +29,7 @@ from mcp_engine.config import (
     resolve_sandboxed_path,
 )
 from mcp_engine.context_manager import LocalContextManager
+from mcp_engine.dev_tools import decode_esp_crash, generate_wiring_sketch
 from mcp_engine.iot_stack import LocalIotStack, generate_iot_db_schema
 from mcp_engine.kb import KnowledgeBase
 from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold, install_micronlink_library
@@ -409,6 +410,51 @@ def build_mcp_server(state: EngineState) -> MCPServer:
     def install_micronlink_lib(project_path: str) -> dict[str, Any]:
         return install_micronlink_library(state.config.workspace_root, project_path)
 
+    @mcp.tool()
+    def decode_esp_crash_log(
+        raw_log: str,
+        project_path: str | None = None,
+        env: str | None = None,
+    ) -> dict[str, Any]:
+        """Decode ESP32 Guru Meditation Error / Backtrace / Reset Reason and resolve ELF symbols."""
+        return decode_esp_crash(
+            raw_log=raw_log,
+            workspace_root=state.config.workspace_root,
+            project_path=project_path or state.active_project,
+            env=env,
+        )
+
+    @mcp.tool()
+    async def generate_wiring_cpp_sketch(
+        board_id: str,
+        component_ids: list[str],
+        include_micronlink: bool = True,
+        project_path: str | None = None,
+        write_to_project: bool = False,
+    ) -> dict[str, Any]:
+        """Generate a compile-ready C++ src/main.cpp sketch from verified board/component pin allocations."""
+        rec = state.kb.recommend_components_and_pins(board_id, component_ids)
+        if not rec.get("ok"):
+            return rec
+        res = generate_wiring_sketch(
+            board_id=board_id,
+            allocations=list(rec.get("allocations", [])),
+            kb=state.kb,
+            include_micronlink=include_micronlink,
+            workspace_root=state.config.workspace_root if write_to_project else None,
+            project_path=project_path if write_to_project else None,
+            write_to_project=write_to_project,
+        )
+        if write_to_project and res.get("written_to_project"):
+            await state.broadcast_event(
+                {
+                    "event": "FILE_CHANGED",
+                    "rel_path": res["written_to_project"],
+                    "triggered_by": "wiring_codegen",
+                }
+            )
+        return res
+
     return mcp
 
 
@@ -466,7 +512,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.3.1", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.4.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1281,6 +1327,53 @@ def create_app(
     @api.post("/api/enterprise/dashboard/delete")
     async def api_enterprise_dashboard_delete(body: dict[str, Any]) -> dict[str, Any]:
         return state.lab.delete_dashboard(name=str(body.get("name", "")).strip())
+
+    @api.post("/api/debug/decode-crash")
+    async def api_decode_crash(body: dict[str, Any]) -> dict[str, Any]:
+        raw_log = str(body.get("raw_log", ""))
+        project_path = str(body.get("project_path", "")).strip() or None
+        env = str(body.get("env", "")).strip() or None
+        return decode_esp_crash(
+            raw_log=raw_log,
+            workspace_root=state.config.workspace_root,
+            project_path=project_path,
+            env=env,
+        )
+
+    @api.post("/api/codegen/wiring-sketch")
+    async def api_codegen_wiring_sketch(body: dict[str, Any]) -> dict[str, Any]:
+        board_id = str(body.get("board_id", "esp32-devkit-v1")).strip()
+        allocations = body.get("allocations")
+        if not isinstance(allocations, list):
+            comp_ids = [str(c) for c in body.get("component_ids", [])]
+            rec = state.kb.recommend_components_and_pins(board_id, comp_ids)
+            if not rec.get("ok"):
+                return rec
+            allocations = list(rec.get("allocations", []))
+        include_ml = bool(body.get("include_micronlink", True))
+        write_flag = bool(body.get("write_to_project", False))
+        project_path = str(body.get("project_path", "")).strip() or None
+        try:
+            res = generate_wiring_sketch(
+                board_id=board_id,
+                allocations=allocations,
+                kb=state.kb,
+                include_micronlink=include_ml,
+                workspace_root=state.config.workspace_root if write_flag else None,
+                project_path=project_path if write_flag else None,
+                write_to_project=write_flag,
+            )
+            if write_flag and res.get("written_to_project"):
+                await state.broadcast_event(
+                    {
+                        "event": "FILE_CHANGED",
+                        "rel_path": res["written_to_project"],
+                        "triggered_by": "wiring_codegen",
+                    }
+                )
+            return res
+        except (ValueError, PermissionError) as exc:
+            return {"ok": False, "error": str(exc)}
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

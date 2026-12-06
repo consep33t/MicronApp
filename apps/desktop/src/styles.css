@@ -581,8 +581,21 @@ pre {
   border-bottom: 1px solid #1e293b;
 }
 
+.agent-toolbar button.btn-sm:not(.tab-active) {
+  background: #131c2e;
+  color: #cbd5e1;
+  border: 1px solid #26354d;
+}
+
+.agent-toolbar button.btn-sm:not(.tab-active):hover:not(:disabled) {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
 .agent-toolbar button.tab-active {
   background: #059669;
+  color: #f8fafc;
+  border: 1px solid #10b981;
 }
 
 .agent-select-row {

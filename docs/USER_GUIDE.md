@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.2.0** from initial setup to hardware flashing, live topology inspection, custom drag-and-drop IoT controller creation, sensor calibration, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.4.0** from initial setup to hardware flashing, ESP32 crash decoding, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -28,7 +28,8 @@ http://localhost:1420/?token=<SESSION_TOKEN>
 2. Click **Scan Ports** in the left **Connected Devices** card. Known USB-UART chips (CP210x, CH340, FTDI, Espressif Native USB) are matched automatically against `knowledge-base/diagnostics/usb-ids.json`.
 3. Click **Detect Chip** to run `esptool flash-id` (the Serial Multiplexer automatically pauses and releases the COM port, probes the chip, and resumes the monitor).
 4. Select your baudrate (including `74880` for ESP boot logs and `115200` / `921600` for runtime telemetry) and click **Open**.
-5. If two boards are connected simultaneously, click **Split Dual-COM** inside the Serial Monitor to watch both streams side-by-side.
+5. If two boards are connected simultaneously, click **Dual-COM** inside the Serial Monitor to watch both streams side-by-side.
+6. Use the Serial Monitor toolbar to filter live logs by keyword or regex (`.*`), toggle timestamps (`TS`) or auto-scroll (`Scroll: ON/PAUSED`), download captured sessions (`Export .log` / `Export .csv`), or click **Decode Crash** to parse ESP32 `Guru Meditation Error` / `rst:0x...` / `Backtrace:` dumps and resolve exact source lines via `addr2line` against `.pio/build/<env>/firmware.elf`.
 
 ### 2.2 Editing, Compiling & Flashing
 - Use the **Project Explorer** to open `src/main.cpp`, `platformio.ini`, or `partitions.csv`.
@@ -81,7 +82,7 @@ Use the **Hardware Link** section on the left rail to pick your board (`COM3`/`C
 Click **`↗ Topology`** in the IDE topbar to open the full-page interactive circuit, pinout, and data-flow schematic.
 
 1. **Select Target Board**: Use the **Target Board Profile** dropdown on the left rail (`esp32-devkit-v1`, `esp32-c3-supermini`, `esp32-s3-devkitc-1`, `esp32-c6-devkitc-1`, `arduino-uno-r3`, `arduino-mega-2560`).
-2. **Add / Remove Modules**: Toggle components (`bme280`, `ssd1306-oled`, `dht11`, `hc-sr04`, `relay-module-5v`, `ina219`, `ina226`). micronApp calls `/api/wiring/recommend` and `/api/wiring/validate` to route conflict-free pins and draw curved color-coded wires:
+2. **Add / Remove Modules**: Toggle components (`bme280`, `dht11`, `ds18b20`, `hc-sr04`, `ina219`, `ina226`, `mpu6050`, `relay-module-5v`, `sg90-servo`, `ssd1306-oled`). micronApp calls `/api/wiring/recommend` and `/api/wiring/validate` to route conflict-free pins and draw curved color-coded wires:
    - **Red**: `3V3` / Power rail
    - **Slate**: Common `GND`
    - **Cyan / Indigo**: I2C `SDA` / `SCL` (automatically labeled `SHARED BUS` when multiple I2C sensors share pins)
@@ -89,6 +90,7 @@ Click **`↗ Topology`** in the IDE topbar to open the full-page interactive cir
 3. **Power & Safety Card**: Displays the calculated peak current budget (`mA / 500 mA USB`) from component datasheets alongside live INA219/INA226 readings when connected.
 4. **Live Active Pins & Pin Inspector**: Click any MCU pin on the chip diagram to read its datasheet constraints (`STRAPPING`, `INPUT-ONLY`, supported peripherals) and send direct test commands (`Send HIGH (1)` / `Send LOW (0)`). When your firmware calls `MicronLink.reportPinState(gpio, mode, val)`, active pins light up live on the chip.
 5. **Inline Module Calibration**: Click any module card on the left of the schematic to run a quick 2-point calibration and immediately write `include/calibration_<module>.h` into your active project.
+6. **Generate Compile-Ready C++ Wiring Sketch**: Click **Generate C++ Sketch** in the Topology header to preview verified pin constants, I2C probe & sensor initialization boilerplate (with optional `MicronLink` hook and recommended `platformio.ini` `lib_deps`), copy the code, or write it straight to `<project>/src/main.cpp`.
 
 ---
 
@@ -113,6 +115,8 @@ Click **`↗ IoT & Lab`** in the IDE topbar to open the dual-panel engineering l
   1. Define a tuning goal, target metric, and target threshold (`New Run (Max 3)`).
   2. Log each firmware iteration (or let `agy` / Claude Code / Codex log via MCP tools `create_experiment_run` & `record_experiment_iteration`) with hypothesis, parameter patch, observed value, and pass/fail status.
   3. If 3 consecutive attempts fail, the run automatically transitions to `CIRCUIT_BREAKER_TRIPPED` and blocks further automated retries until you inspect the root cause.
+- **HW Calculators**:
+  - Offline deterministic bench calculators for **LED Current-Limiting Resistor** (nearest E24 standard + wattage rating), **Voltage Divider** (with 3.3V GPIO safety warning & 12-bit ESP32 ADC count), **I2C Pull-Up Range** (NXP UM10204 100kHz/400kHz), **Battery & Deep-Sleep Runtime**, and **ESP32 LEDC PWM Resolution**.
 
 ---
 

@@ -36,7 +36,7 @@ flowchart LR
     Engine <--> Mux["Single-Owner Serial Multiplexer\n(Auto-release COM on flash)"]
     Engine <--> PIO["PlatformIO & esptool Wrapper\n(shell=False, sandboxed)"]
     Engine <--> DB["SQLite WAL Cache\n(Telemetry, Rules, Dashboards, Calibration)"]
-    Engine <--> KB["Verified JSON Knowledge Base\n(6 Boards, 7 Components, Safety Rules)"]
+    Engine <--> KB["Verified JSON Knowledge Base\n(6 Boards, 10 Components, Safety Rules)"]
     Mux <--> MCU["Target MCUs\n(ESP32 / ESP32-C3 / S3 / C6 / Arduino)"]
     Mux <--> Bridge["Optional Diagnostic Bridge\n(INA219 / INA226 NDJSON v1.1)"]
 ```
@@ -53,10 +53,10 @@ The IDE provides four full-screen browser workspaces accessible from the top nav
 
 | Route | Workspace | Purpose |
 | :--- | :--- | :--- |
-| `/?token=...` | **Main IDE** | Offline Monaco C++ Editor (`JetBrains Mono`), Project/File Explorer, Multi-Board Serial Monitor & Plotter, PlatformIO Compile/Flash, Library & Partition Manager, AI Agent Chat & Sandboxed Terminal, and Electrical Telemetry + Circuit Diagnosis. |
-| `/controller?token=...` | **MicronLink Controller** | Full-page custom IoT dashboard builder with **12-column free-placement Drag-and-Drop**, **corner resizing (`↘`)**, **Edit Layout / Live Run lock toggle**, 10 widget types (Toggle, Push Button, PWM Slider, Arc Gauge, Numeric Stat, Status LED, RGB Picker, Motor D-Pad, Signal Chart, Mini Console), Calibration Profile binding, SQLite-persisted **Automation Rules (`IF/THEN`)**, multiple named dashboards, and JSON Export/Import. |
-| `/topology?token=...` | **Live Hardware Topology** | Full-page interactive circuit, pinout, power, and data-flow schematic. Toggle verified modules from the Knowledge Base to generate color-coded wiring (VCC, Common GND, shared I2C buses, GPIO), live datasheet peak current budget (`mA / 500 mA USB`), electrical hazard alerts, active firmware pin states (`HIGH`/`LOW`), and inline 2-point sensor calibration. |
-| `/lab?token=...` | **IoT Stack & Calibration Lab** | Split workspace containing the **Local MQTT Hub**, secret-safe **Blynk IoT C++ Generator**, **SQLite & TimescaleDB DDL Generator + Read-Only SQL Explorer + CSV Exporter**, **Multi-Point Linear Sensor Calibration Lab** (with regression plot & `include/calibration_*.h` export), and **AI Trial & Error Experiment Lab** (with a 3-attempt Circuit Breaker). |
+| `/?token=...` | **Main IDE** | Offline Monaco C++ Editor (`JetBrains Mono`), Project/File Explorer, Multi-Board Serial Monitor (live regex/keyword filter, timestamps, auto-scroll pause, `.log`/`.csv` export, and **ESP32 Crash & Backtrace Decoder** with `addr2line` ELF resolution) & Plotter, PlatformIO Compile/Flash, Library & Partition Manager, AI Agent Chat & Sandboxed Terminal, and Electrical Telemetry + Circuit Diagnosis. |
+| `/controller?token=...` | **MicronLink Controller** | Full-page custom IoT dashboard builder with **collision-free 12-column Drag-and-Drop**, **3-edge live resizing (`e`, `s`, `se`)**, **Edit Layout / Live Run lock toggle**, 10 widget types (Toggle, Push Button, PWM Slider, Arc Gauge, Numeric Stat, Status LED, RGB Picker, Motor D-Pad, Signal Chart, Mini Console), Calibration Profile binding, SQLite-persisted **Automation Rules (`IF/THEN`)**, multiple named dashboards, and JSON Export/Import. |
+| `/topology?token=...` | **Live Hardware Topology** | Full-page interactive circuit, pinout, power, and data-flow schematic. Toggle verified modules from the Knowledge Base to generate color-coded wiring (VCC, Common GND, shared I2C buses, GPIO), live datasheet peak current budget (`mA / 500 mA USB`), electrical hazard alerts, active firmware pin states (`HIGH`/`LOW`), inline 2-point sensor calibration, and **one-click compile-ready C++ Wiring Sketch Generation** (`src/main.cpp` + `lib_deps`). |
+| `/lab?token=...` | **IoT Stack & Calibration Lab** | Split workspace containing the **Local MQTT Hub**, secret-safe **Blynk IoT C++ Generator**, **SQLite & TimescaleDB DDL Generator + Read-Only SQL Explorer + CSV Exporter**, **Multi-Point Linear Sensor Calibration Lab** (with regression plot & `include/calibration_*.h` export), **AI Trial & Error Experiment Lab** (with a 3-attempt Circuit Breaker), and **Hardware Engineering Calculators** (LED E24 resistor, Voltage Divider, NXP UM10204 I2C Pull-Up, Battery/Deep-Sleep runtime, and ESP32 LEDC PWM resolution). |
 
 ---
 
@@ -75,7 +75,7 @@ All board pinouts, voltage limits, strapping pin warnings, and component power r
 | `arduino-mega-2560` | ATmega2560 | 5.0V | Extended GPIO, 4x Hardware UART |
 
 ### Components (`knowledge-base/components/`)
-`bme280`, `dht11`, `hc-sr04`, `ina219`, `ina226`, `relay-module-5v`, `ssd1306-oled`
+`bme280`, `dht11`, `ds18b20`, `hc-sr04`, `ina219`, `ina226`, `mpu6050`, `relay-module-5v`, `sg90-servo`, `ssd1306-oled`
 
 ---
 
@@ -221,12 +221,12 @@ void loop() {
 Run the full automated verification suite locally (matches [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
 ```bash
-# 1. Validate all 15 Knowledge Base JSON files against schemas
+# 1. Validate all 18 Knowledge Base JSON files against schemas
 services/mcp-engine/.venv/bin/python tests/validate_knowledge_base.py
 
-# 2. Backend Lint, Typecheck & Unit/E2E Tests (16 tests)
+# 2. Backend Lint, Typecheck & Unit/E2E Tests (18 tests)
 cd services/mcp-engine
-.venv/bin/ruff check mcp_engine ../../tests
+.venv/bin/ruff check mcp_engine
 .venv/bin/mypy mcp_engine
 PYTHONPATH=../..:. .venv/bin/python -m pytest -v ../../tests
 

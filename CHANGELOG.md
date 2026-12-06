@@ -2,6 +2,14 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.4.0] - 2026-12-07
+### Added
+- **ESP32 Crash / Backtrace & Guru Meditation Decoder (`dev_tools.py`, `SerialMonitor.tsx`)**: Parses ESP32/ESP32-C3 panic exceptions (`LoadProhibited`, `StoreProhibited`, `InstrFetchProhibited`, `IllegalInstruction`, `IntegerDivideByZero`, `Interrupt wdt timeout`, `Task watchdog`, `Brownout`), reset reasons (`rst:0x...`), registers (`PC`, `EXCVADDR`, `A0`), and backtrace addresses, then resolves exact function and `file:line` symbols via `xtensa-esp32-elf-addr2line` / `riscv32-esp-elf-addr2line` (`shell=False`) against `.pio/build/<env>/firmware.elf` when present (returning `ELF_NOT_FOUND` honestly when absent). Exposed via `POST /api/debug/decode-crash`, MCP tool `decode_esp_crash_log`, and the **Decode Crash** modal in Serial Monitor.
+- **One-Click C++ Wiring Sketch Generator (`dev_tools.py`, `TopologyCanvas.tsx`)**: Converts active `/topology` pin allocations into compile-ready `src/main.cpp` boilerplate (with exact `GPIO`/`I2C` constants, bus probes, optional `MicronLink` hooks via `#if __has_include(<MicronLink.h>)`, and `platformio.ini` `lib_deps` recommendations) via `POST /api/codegen/wiring-sketch`, MCP tool `generate_wiring_cpp_sketch`, and the **Generate C++ Sketch** modal (verified with real PlatformIO `pio run` compilation).
+- **Upgraded Serial Monitor (`SerialMonitor.tsx`)**: Added live keyword/regex filtering with match count badge, optional millisecond timestamps (`TS`), auto-scroll pause toggle, and one-click `.log` / `.csv` session export.
+- **Hardware Engineering Calculators (`/lab` -> `HardwareCalculators.tsx`)**: Added 5 offline deterministic bench calculators: LED E24 Current-Limiting Resistor, Voltage Divider (with 3.3V GPIO safety indicator & ESP32 12-bit ADC estimate), I2C Pull-Up Range (NXP UM10204 100kHz/400kHz), Battery & Deep-Sleep Runtime Estimator, and ESP32 LEDC PWM Resolution.
+- **Expanded Knowledge Base (18 Verified Files)**: Added datasheet-verified `ds18b20.json` (1-Wire temp, 4.7k pull-up), `mpu6050.json` (I2C IMU `0x68`/`0x69`), and `sg90-servo.json` (50Hz PWM, 650mA stall current triggering `OVERCURRENT_BUDGET` & `INDUCTIVE_LOAD` warnings).
+
 ## [2.3.1] - 2026-12-06
 ### Fixed (Binary Decomposition Full-App Audit)
 - **MCP `stdio` Proxy (`stdio_server.py`)**: Fixed `/mcp/` trailing slash & enabled `follow_redirects=True` so FastAPI 307 redirects never drop forwarded JSON-RPC responses.

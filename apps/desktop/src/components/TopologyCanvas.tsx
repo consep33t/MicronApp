@@ -33,6 +33,18 @@ interface SafetyViolation {
   message: string;
 }
 
+interface SketchPreviewData {
+  ok: boolean;
+  error?: string;
+  board_id?: string;
+  code?: string;
+  lib_deps?: string[];
+  platformio_ini_snippet?: string;
+  pin_map?: { component_id: string; signal: string; board_pin: string; arduino_pin: string }[];
+  safety_notes?: string[];
+  written_to_project?: string | null;
+}
+
 interface TopologyCanvasProps {
   apiBase: string;
   sessionToken: string;
@@ -109,6 +121,13 @@ export function TopologyCanvas({
   const [calRef1, setCalRef1] = useState('0');
   const [calRaw2, setCalRaw2] = useState('4095');
   const [calRef2, setCalRef2] = useState('3.3');
+
+  // C++ Wiring Sketch Generator Modal state
+  const [sketchOpen, setSketchOpen] = useState(false);
+  const [sketchBusy, setSketchBusy] = useState(false);
+  const [includeMicronLink, setIncludeMicronLink] = useState(true);
+  const [sketchData, setSketchData] = useState<SketchPreviewData | null>(null);
+  const [copiedSketch, setCopiedSketch] = useState(false);
 
   const authHeaders = useCallback(
     (): HeadersInit => ({
@@ -344,11 +363,55 @@ export function TopologyCanvas({
     }
   };
 
+  const generateSketch = async (opts?: { write?: boolean; withLink?: boolean }) => {
+    const write = opts?.write ?? false;
+    const withLink = opts?.withLink ?? includeMicronLink;
+    setSketchBusy(true);
+    setSketchOpen(true);
+    try {
+      const res = await fetch(`${apiBase}/api/codegen/wiring-sketch`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          board_id: activeBoardId,
+          allocations,
+          include_micronlink: withLink,
+          project_path: projectPath,
+          write_to_project: write,
+        }),
+      });
+      const data = (await res.json()) as SketchPreviewData;
+      setSketchData(data);
+      if (write && data.ok && data.written_to_project) {
+        setStatusMsg(`Wrote ${projectPath}/${data.written_to_project}`);
+        onFilesUpdated();
+      }
+    } catch (err) {
+      setSketchData({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Sketch generation failed',
+      });
+    } finally {
+      setSketchBusy(false);
+    }
+  };
+
   const activeDev = devices.find((d) => d.port === activePort);
   const availableModules =
     kbComponents.length > 0
       ? kbComponents
-      : ['bme280', 'ssd1306-oled', 'dht11', 'hc-sr04', 'relay-module-5v', 'ina219', 'ina226'];
+      : [
+          'bme280',
+          'dht11',
+          'ds18b20',
+          'hc-sr04',
+          'ina219',
+          'ina226',
+          'mpu6050',
+          'relay-module-5v',
+          'sg90-servo',
+          'ssd1306-oled',
+        ];
 
   // Compute deterministic Y coordinates for modules and MCU pins
   const svgHeight = Math.max(520, 120 + Math.max(allocations.length * 102, activeMcuPins.length * 36));
@@ -523,7 +586,15 @@ export function TopologyCanvas({
             <button className="btn-sm" onClick={() => void refreshTopologyData()}>
               Refresh
             </button>
-            <button className="btn-accent" onClick={() => void installMicronLink()}>
+            <button
+              className="btn-accent"
+              data-testid="topo-generate-sketch"
+              onClick={() => void generateSketch({ write: false })}
+              disabled={allocations.length === 0 || sketchBusy}
+            >
+              Generate C++ Sketch
+            </button>
+            <button className="btn-sm" onClick={() => void installMicronLink()}>
               Install MicronLink Lib
             </button>
             <button className="btn-sm" onClick={toggleRight} title="Toggle Right Inspector">
@@ -999,6 +1070,163 @@ export function TopologyCanvas({
         </div>
           </aside>
         </>
+      )}
+
+      {sketchOpen && (
+        <div
+          className="cmd-palette-backdrop"
+          style={{ paddingTop: 40 }}
+          role="dialog"
+          aria-label="Generated Wiring C++ Sketch"
+          data-testid="sketch-preview-modal"
+          onClick={() => setSketchOpen(false)}
+        >
+          <div
+            className="cmd-palette-box"
+            style={{ width: 'min(860px, 94vw)', maxHeight: '88vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="wb-section-title" style={{ marginBottom: 8 }}>
+              <strong>Generated Wiring Sketch ({activeBoardId})</strong>
+              <div className="inline-row">
+                <label className="hint-text" style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={includeMicronLink}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setIncludeMicronLink(next);
+                      void generateSketch({ write: false, withLink: next });
+                    }}
+                  />
+                  Include MicronLink Hook
+                </label>
+                <button type="button" className="btn-sm" onClick={() => setSketchOpen(false)}>
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {sketchBusy && !sketchData ? (
+              <div className="hint-text">Generating compile-ready sketch...</div>
+            ) : sketchData && !sketchData.ok ? (
+              <div className="diag-item">{sketchData.error ?? 'Failed to generate sketch'}</div>
+            ) : sketchData ? (
+              <div className="stack-col" style={{ gap: 10 }}>
+                <div className="inline-row" style={{ flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-accent"
+                    data-testid="sketch-write-project"
+                    disabled={sketchBusy}
+                    onClick={() => void generateSketch({ write: true })}
+                  >
+                    Write to {projectPath}/src/main.cpp
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => {
+                      if (sketchData.code && navigator.clipboard) {
+                        void navigator.clipboard.writeText(sketchData.code);
+                        setCopiedSketch(true);
+                        setTimeout(() => setCopiedSketch(false), 1800);
+                      }
+                    }}
+                  >
+                    {copiedSketch ? 'Copied!' : 'Copy C++ Code'}
+                  </button>
+                  {sketchData.written_to_project && (
+                    <span className="badge-ok">Saved: {sketchData.written_to_project}</span>
+                  )}
+                </div>
+
+                {(sketchData.pin_map ?? []).length > 0 && (
+                  <div className="data-table-wrap" style={{ maxHeight: 170 }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Component</th>
+                          <th>Signal</th>
+                          <th>Board Pin</th>
+                          <th>C++ Pin</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(sketchData.pin_map ?? []).map((row, idx) => (
+                          <tr key={idx}>
+                            <td>{row.component_id}</td>
+                            <td>{row.signal}</td>
+                            <td className="mono">{row.board_pin}</td>
+                            <td className="mono">{row.arduino_pin}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div>
+                  <div className="hint-text" style={{ marginBottom: 4 }}>
+                    Compile-ready <code>src/main.cpp</code>:
+                  </div>
+                  <pre
+                    className="build-pre"
+                    data-testid="sketch-code-preview"
+                    style={{
+                      maxHeight: 280,
+                      overflow: 'auto',
+                      margin: 0,
+                      padding: '10px 12px',
+                      background: '#070d19',
+                      border: '1px solid #1e293b',
+                      borderRadius: 6,
+                    }}
+                  >
+                    {sketchData.code}
+                  </pre>
+                </div>
+
+                {sketchData.platformio_ini_snippet && (
+                  <div>
+                    <div className="hint-text" style={{ marginBottom: 4 }}>
+                      Recommended <code>platformio.ini</code> libraries (optional for full sensor drivers):
+                    </div>
+                    <pre
+                      className="build-pre"
+                      style={{
+                        maxHeight: 110,
+                        overflow: 'auto',
+                        margin: 0,
+                        padding: '8px 10px',
+                        background: '#070d19',
+                        border: '1px solid #1e293b',
+                        borderRadius: 6,
+                      }}
+                    >
+                      {sketchData.platformio_ini_snippet}
+                    </pre>
+                  </div>
+                )}
+
+                {(sketchData.safety_notes ?? []).length > 0 && (
+                  <details style={{ border: '1px solid #1e293b', borderRadius: 6, padding: '8px 10px', background: '#0b1220' }}>
+                    <summary className="hint-text" style={{ cursor: 'pointer', fontWeight: 600 }}>
+                      Datasheet &amp; Wiring Notes ({sketchData.safety_notes?.length})
+                    </summary>
+                    <ul style={{ margin: '8px 0 0 18px', padding: 0, fontSize: 12, color: '#cbd5e1', lineHeight: 1.55 }}>
+                      {(sketchData.safety_notes ?? []).map((note, idx) => (
+                        <li key={idx} style={{ marginBottom: 4 }}>
+                          {note}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
       )}
     </div>
   );

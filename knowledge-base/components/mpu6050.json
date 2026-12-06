@@ -1,0 +1,25 @@
+{
+  "component_id": "mpu6050",
+  "name": "TDK InvenSense MPU-6050 6-Axis IMU (Gyroscope + Accelerometer)",
+  "category": "motion_sensor",
+  "supply_voltage_v": [2.375, 3.46],
+  "logic_voltage_v": [1.8, 3.46],
+  "typical_current_ma": 3.6,
+  "peak_current_ma": 3.9,
+  "protocol": "I2C",
+  "default_i2c_address": "0x68",
+  "alternate_i2c_addresses": ["0x69"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"],
+  "wiring_notes": "Chip bare maksimal 3.46V (breakout GY-521 memiliki LDO 3.3V untuk input 5V dan pull-up I2C 4.7k onboard). AD0=GND -> 0x68, AD0=VCC -> 0x69.",
+  "recommended_library": "adafruit/Adafruit MPU6050",
+  "provenance": {
+    "source_url": "https://invensense.tdk.com/wp-content/uploads/2015/02/MPU-6000-Datasheet1.pdf",
+    "datasheet_rev": "InvenSense PS-MPU-6000A-00 Rev 3.4",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

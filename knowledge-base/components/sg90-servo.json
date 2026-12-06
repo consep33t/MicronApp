@@ -1,0 +1,23 @@
+{
+  "component_id": "sg90-servo",
+  "name": "TowerPro SG90 Micro Servo Motor (9g, 50Hz PWM)",
+  "category": "actuator",
+  "supply_voltage_v": [4.8, 6.0],
+  "logic_voltage_v": [3.3, 5.0],
+  "typical_current_ma": 150.0,
+  "peak_current_ma": 650.0,
+  "protocol": "PWM",
+  "inductive_load": true,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["GND", "VCC", "PWM"],
+  "wiring_notes": "Arus stall mencapai 650-750mA (puncak induktif). Wajib gunakan suplai 5V eksternal dengan common GND ke MCU agar ESP32 tidak brownout; sinyal kontrol PWM 50Hz (1.0ms-2.0ms) aman langsung dari GPIO 3.3V.",
+  "recommended_library": "madhephaestus/ESP32Servo",
+  "provenance": {
+    "source_url": "http://www.ee.ic.ac.uk/pcheung/teaching/DE1_EE/stores/sg90_datasheet.pdf",
+    "datasheet_rev": "TowerPro SG90 Micro Servo Datasheet",
+    "verified_date": "2026-12-07",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

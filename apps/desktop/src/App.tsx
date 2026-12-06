@@ -993,6 +993,10 @@ export function App() {
 
             {activeTab === 'serial' && (
               <SerialMonitor
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeEnv={activeEnv}
                 lines={serialLines}
                 pausedPort={pausedPort}
                 activePort={activePort}

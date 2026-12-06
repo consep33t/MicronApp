@@ -378,3 +378,146 @@ async def test_binary_audit_edge_cases_security_sql_and_calibration(tmp_path: pa
                 headers=headers,
             )
             assert r.status_code == 200 and r.json()["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_v240_kb_crash_decoder_and_wiring_codegen(tmp_path: pathlib.Path) -> None:
+    proj = tmp_path / "workspaces" / "codegen-test"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "main.cpp").write_text("void setup(){}\nvoid loop(){}\n", encoding="utf-8")
+
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v240.sqlite",
+        port=8793,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8793"
+    ) as client:
+        # 1. Verify all 10 components exist and sg90-servo triggers OVERCURRENT_BUDGET + INDUCTIVE_LOAD
+        cat = (await client.get("/api/kb/catalog", headers=headers)).json()
+        for cid in ("ds18b20", "mpu6050", "sg90-servo"):
+            assert cid in cat["components"]
+        assert len(cat["components"]) >= 10
+
+        val_servo = (
+            await client.post(
+                "/api/wiring/validate",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "connections": [
+                        {"pin": "GPIO18", "component_id": "sg90-servo", "signal_voltage_v": 3.3}
+                    ],
+                    "wifi_enabled": True,
+                },
+                headers=headers,
+            )
+        ).json()
+        assert val_servo["valid"] is False
+        assert val_servo["total_estimated_ma"] >= 700.0
+        assert any("OVERCURRENT_BUDGET" in h for h in val_servo["hazards"])
+        assert any("INDUCTIVE_LOAD" in w for w in val_servo["warnings"])
+
+        # 2. ESP32 Crash & Backtrace Decoder
+        empty_res = (
+            await client.post("/api/debug/decode-crash", json={"raw_log": "   "}, headers=headers)
+        ).json()
+        assert empty_res["ok"] is False
+
+        panic_log = (
+            "rst:0x1 (POWERON_RST),boot:0x13\n"
+            "Guru Meditation Error: Core  1 panic'ed (LoadProhibited). Exception was unhandled.\n"
+            "PC      : 0x400d1428  EXCVADDR: 0x00000000  A0      : 0x800d151c\n"
+            "Backtrace: 0x400d1425:0x3ffb2240 0x400d1519:0x3ffb2260\n"
+        )
+        dec = (
+            await client.post(
+                "/api/debug/decode-crash",
+                json={
+                    "raw_log": panic_log,
+                    "project_path": "workspaces/codegen-test",
+                    "env": "esp32-devkit-v1",
+                },
+                headers=headers,
+            )
+        ).json()
+        assert dec["ok"] is True and dec["detected"] is True
+        assert dec["core"] == 1
+        assert dec["exception"] == "LoadProhibited"
+        assert dec["reset_reason"] == "POWERON_RST"
+        assert "0x400d1425" in dec["backtrace_addresses"]
+        assert any("NULL" in note for note in dec["extra_notes"])
+        assert dec["addr2line_status"] == "ELF_NOT_FOUND"
+        assert dec["resolved_frames"] == []
+
+        brownout = (
+            await client.post(
+                "/api/debug/decode-crash",
+                json={"raw_log": "rst:0xf (BROWNOUT_RST)\nBrownout detector was triggered"},
+                headers=headers,
+            )
+        ).json()
+        assert brownout["ok"] is True and brownout["detected"] is True
+        assert brownout["exception"] == "Brownout"
+        assert brownout["reset_reason"] == "BROWNOUT_RST"
+
+        normal = (
+            await client.post(
+                "/api/debug/decode-crash",
+                json={"raw_log": "WiFi connected, IP=192.168.1.42"},
+                headers=headers,
+            )
+        ).json()
+        assert normal["ok"] is True and normal["detected"] is False
+
+        # 3. C++ Wiring Sketch Generator + write_to_project + path traversal guard
+        sk = (
+            await client.post(
+                "/api/codegen/wiring-sketch",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "component_ids": [
+                        "bme280",
+                        "mpu6050",
+                        "ds18b20",
+                        "hc-sr04",
+                        "sg90-servo",
+                        "relay-module-5v",
+                    ],
+                    "include_micronlink": True,
+                    "project_path": "workspaces/codegen-test",
+                    "write_to_project": True,
+                },
+                headers=headers,
+            )
+        ).json()
+        assert sk["ok"] is True
+        assert sk["written_to_project"] == "src/main.cpp"
+        assert "PIN_I2C_SDA" in sk["code"]
+        assert "ADDR_MPU6050 = 0x68" in sk["code"]
+        assert "PIN_DS18B20_DQ" in sk["code"]
+        assert "PIN_HCSR04_TRIG" in sk["code"]
+        assert "PIN_SERVO_PWM" in sk["code"]
+        assert "PIN_RELAY_IN" in sk["code"]
+        assert "MicronLink.begin" in sk["code"]
+        assert "milesburton/DallasTemperature" in sk["lib_deps"]
+        assert (proj / "src" / "main.cpp").read_text(encoding="utf-8") == sk["code"]
+
+        bad_path = (
+            await client.post(
+                "/api/codegen/wiring-sketch",
+                json={
+                    "board_id": "esp32-devkit-v1",
+                    "component_ids": ["bme280"],
+                    "project_path": "../../../outside",
+                    "write_to_project": True,
+                },
+                headers=headers,
+            )
+        ).json()
+        assert bad_path["ok"] is False

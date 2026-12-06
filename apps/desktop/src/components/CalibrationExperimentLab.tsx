@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { HardwareCalculators } from './HardwareCalculators';
 
 interface CalPoint {
   raw: string;
@@ -66,7 +67,7 @@ export function CalibrationExperimentLab({
   serialLines,
   onFilesUpdated,
 }: CalibrationExperimentLabProps) {
-  const [subTab, setSubTab] = useState<'calibration' | 'experiments'>('calibration');
+  const [subTab, setSubTab] = useState<'calibration' | 'experiments' | 'calculators'>('calibration');
 
   // Calibration state
   const [sensorName, setSensorName] = useState('adc_voltage');
@@ -223,6 +224,13 @@ export function CalibrationExperimentLab({
           onClick={() => setSubTab('experiments')}
         >
           AI Trial &amp; Error Lab (Circuit Breaker)
+        </button>
+        <button
+          className={subTab === 'calculators' ? 'subtab active' : 'subtab'}
+          data-testid="lab-tab-calculators"
+          onClick={() => setSubTab('calculators')}
+        >
+          HW Calculators
         </button>
       </div>
 
@@ -494,6 +502,8 @@ export function CalibrationExperimentLab({
           )}
         </div>
       )}
+
+      {subTab === 'calculators' && <HardwareCalculators />}
     </div>
   );
 }
