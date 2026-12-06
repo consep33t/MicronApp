@@ -1,0 +1,27 @@
+{
+  "component_id": "ina226",
+  "name": "Texas Instruments INA226 36V 16-Bit Current & Power Monitor",
+  "category": "power_telemetry",
+  "supply_voltage_v": [2.7, 5.5],
+  "logic_voltage_v": [2.7, 5.5],
+  "typical_current_ma": 0.33,
+  "peak_current_ma": 0.5,
+  "protocol": "I2C",
+  "default_i2c_address": "0x40",
+  "alternate_i2c_addresses": ["0x41", "0x44", "0x45"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "max_bus_voltage_v": 36.0,
+  "max_current_a": 10.0,
+  "pins": ["VCC", "GND", "SCL", "SDA", "ALERT", "VBUS", "VIN+", "VIN-"],
+  "wiring_notes": "Mendukung 16 alamat I2C (0x40-0x4F) via A0/A1. Resolusi 16-bit dengan bus voltage hingga 36V.",
+  "recommended_library": "robtillaart/INA226",
+  "provenance": {
+    "source_url": "https://www.ti.com/lit/ds/symlink/ina226.pdf",
+    "datasheet_rev": "TI INA226 Datasheet (SBOS547A)",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

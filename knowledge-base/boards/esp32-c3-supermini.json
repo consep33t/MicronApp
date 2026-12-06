@@ -1,0 +1,46 @@
+{
+  "board_id": "esp32-c3-supermini",
+  "name": "ESP32-C3 SuperMini (16-Pin RISC-V)",
+  "mcu": "ESP32-C3FN4",
+  "platformio_board": "esp32-c3-devkitm-1",
+  "frameworks": ["arduino", "espidf"],
+  "logic_voltage_v": 3.3,
+  "five_v_tolerant": false,
+  "max_gpio_current_ma": 40,
+  "recommended_gpio_current_ma": 12,
+  "total_gpio_current_max_ma": 200,
+  "vin_range_v": [5.0, 5.5],
+  "usb_current_limit_ma": 500,
+  "adc2_wifi_conflict": true,
+  "warnings": [
+    "Semua pin GPIO hanya toleran 3.3V (tidak toleran 5V).",
+    "GPIO2, GPIO8, dan GPIO9 adalah strapping pins boot; GPIO9 terhubung ke tombol BOOT.",
+    "LED biru on-board terhubung ke GPIO8 dengan logika Active-LOW (LOW = menyala).",
+    "ADC2 (GPIO5) tidak dapat digunakan saat WiFi aktif; gunakan ADC1 (GPIO0-GPIO4).",
+    "GPIO18 dan GPIO19 dipakai internal untuk Native USB-C (0x303A:0x1001)."
+  ],
+  "pins": {
+    "5V": { "functions": ["POWER_5V"], "power_rail": true, "safe_general_use": false },
+    "GND": { "functions": ["GROUND"], "power_rail": true, "safe_general_use": false },
+    "3V3": { "functions": ["POWER_3V3"], "power_rail": true, "safe_general_use": false },
+    "GPIO0": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO1": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO2": { "functions": ["GPIO", "ADC1", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin boot; hindari pull-down eksternal saat boot" },
+    "GPIO3": { "functions": ["GPIO", "ADC1", "PWM"], "safe_general_use": true },
+    "GPIO4": { "functions": ["GPIO", "ADC1", "SPI_SCK", "PWM"], "strapping": true, "safe_general_use": true, "note": "ADC1_CH4 / SPI SCK / JTAG MTMS" },
+    "GPIO5": { "functions": ["GPIO", "ADC2", "SPI_MISO", "PWM"], "safe_general_use": true, "note": "Hindari ADC2 saat WiFi aktif" },
+    "GPIO6": { "functions": ["GPIO", "SPI_MOSI", "PWM"], "safe_general_use": true },
+    "GPIO7": { "functions": ["GPIO", "SPI_SS", "PWM"], "safe_general_use": true },
+    "GPIO8": { "functions": ["GPIO", "I2C_SDA", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin + Onboard Blue LED (Active-LOW) + Default I2C SDA" },
+    "GPIO9": { "functions": ["GPIO", "I2C_SCL", "PWM"], "strapping": true, "safe_general_use": false, "note": "Strapping pin BOOT button + Default I2C SCL" },
+    "GPIO10": { "functions": ["GPIO", "PWM"], "safe_general_use": true },
+    "GPIO20": { "functions": ["GPIO", "UART0_RX"], "safe_general_use": false, "note": "UART0 RX" },
+    "GPIO21": { "functions": ["GPIO", "UART0_TX"], "safe_general_use": false, "note": "UART0 TX" }
+  },
+  "provenance": {
+    "source_url": "https://www.espressif.com/sites/default/files/documentation/esp32-c3_datasheet_en.pdf",
+    "datasheet_rev": "Espressif ESP32-C3 Datasheet & SuperMini 16-Pin Pinout",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

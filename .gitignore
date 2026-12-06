@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend / Tauri
+node_modules/
+apps/desktop/dist/
+apps/desktop/src-tauri/target/
+*.local
+
+# PlatformIO / Firmware
+.pio/
+.vscode/.browse.c_cpp.db*
+
+# Runtime Data, SQLite Cache & Lockfiles
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+engine.lock.json
+*.log
+
+# Environment, Local MCP & Secrets
+.env
+.env.*
+!.env.example
+.mcp.json
+!.mcp.json.example
+.claude/
+.gemini/
+.cursor/
+.windsurf/
+
+# OS
+.DS_Store
+Thumbs.db

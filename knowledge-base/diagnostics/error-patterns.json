@@ -1,0 +1,97 @@
+{
+  "version": "1.0.0",
+  "patterns": [
+    {
+      "pattern_id": "ESP32_BROWNOUT",
+      "source": "serial",
+      "severity": "ELECTRICAL_HAZARD",
+      "match_regex": "Brownout detector was triggered",
+      "telemetry_condition": "bus_v < 4.5 (5V rail) or bus_v < 3.0 (3.3V rail)",
+      "diagnosis": "Tegangan suplai turun drastis saat lonjakan arus (misal WiFi TX atau beban aktuator).",
+      "recommended_actions": [
+        "Ganti kabel USB dengan kabel data pendek berpenampang lebih besar.",
+        "Gunakan catu daya eksternal 5V >= 1A untuk beban aktuator/sensor berat.",
+        "Tambahkan kapasitor decoupling 470uF-1000uF pada jalur daya."
+      ]
+    },
+    {
+      "pattern_id": "OVERCURRENT_USB_LIMIT",
+      "source": "telemetry",
+      "severity": "ELECTRICAL_HAZARD",
+      "match_regex": "OVERCURRENT",
+      "telemetry_condition": "current_ma > 500",
+      "diagnosis": "Arus melebihi batas aman port USB standar (500mA); potensi korsleting atau polaritas terbalik.",
+      "recommended_actions": [
+        "Segera putuskan suplai daya untuk mencegah kerusakan port USB/MCU.",
+        "Periksa polaritas VCC/GND dan kemungkinan jalur short pada breadboard."
+      ]
+    },
+    {
+      "pattern_id": "ESPTOOL_CONNECT_TIMEOUT",
+      "source": "esptool",
+      "severity": "ERROR",
+      "match_regex": "Failed to connect to ESP32.*Timed out waiting for packet header",
+      "diagnosis": "ESP32 gagal masuk ke mode download/bootloader saat proses flashing.",
+      "recommended_actions": [
+        "Periksa apakah strapping pin (GPIO0, GPIO2, GPIO12) sedang terbebani rangkaian eksternal.",
+        "Tahan tombol BOOT saat esptool mulai connecting, atau tambahkan kapasitor 10uF antara EN dan GND."
+      ]
+    },
+    {
+      "pattern_id": "ESP32_GURU_MEDITATION",
+      "source": "serial",
+      "severity": "ERROR",
+      "match_regex": "Guru Meditation Error: Core\\s+[01]\\s+panic'ed",
+      "diagnosis": "Firmware ESP32 mengalami crash/exception fatal (misal LoadProhibited/null pointer atau stack overflow).",
+      "recommended_actions": [
+        "Periksa alamat Backtrace dan jenis exception pada log serial.",
+        "Cek inisialisasi pointer, batas array, dan ukuran stack FreeRTOS task."
+      ]
+    },
+    {
+      "pattern_id": "ESP32_TASK_WDT",
+      "source": "serial",
+      "severity": "WARNING",
+      "match_regex": "Task watchdog got triggered",
+      "diagnosis": "Loop blocking terlalu lama tanpa memberi waktu ke IDLE task / watchdog timer.",
+      "recommended_actions": [
+        "Hindari while-loop blocking panjang; tambahkan delay(1) atau vTaskDelay() di dalam loop.",
+        "Pindahkan operasi berat/blocking ke task terpisah atau gunakan non-blocking millis()."
+      ]
+    },
+    {
+      "pattern_id": "WINDOWS_COM_ACCESS_DENIED",
+      "source": "esptool",
+      "severity": "ERROR",
+      "match_regex": "(PermissionError\\(13|Access is denied|could not open port)",
+      "diagnosis": "Port COM sedang dikunci proses lain atau driver USB-Serial belum selesai settle setelah penutupan handle.",
+      "recommended_actions": [
+        "Pastikan tidak ada terminal/IDE lain (Arduino IDE, PuTTY, VS Code Serial Monitor) yang membuka port COM.",
+        "Biarkan Serial Multiplexer menjalankan auto-release dengan jeda settle >= 300ms dan retry backoff."
+      ]
+    },
+    {
+      "pattern_id": "COMPILER_MISSING_HEADER",
+      "source": "compiler",
+      "severity": "ERROR",
+      "match_regex": "fatal error:\\s+([^:]+):\\s+No such file or directory",
+      "diagnosis": "File header library yang di-include belum terinstal di proyek PlatformIO.",
+      "recommended_actions": [
+        "Cari library terkait menggunakan MCP tool search_library lalu pasang dengan install_library.",
+        "Jika library tidak tersedia di registry, buat implementasi lokal via scaffold_custom_library di lib/."
+      ]
+    },
+    {
+      "pattern_id": "I2C_DEVICE_NOT_FOUND",
+      "source": "telemetry",
+      "severity": "WARNING",
+      "match_regex": "I2C_SCAN_EMPTY",
+      "diagnosis": "Bus I2C tidak mendeteksi perangkat apa pun padahal sensor I2C terdaftar pada proyek.",
+      "recommended_actions": [
+        "Periksa apakah kabel SDA dan SCL terbalik atau longgar.",
+        "Pastikan common GND terhubung dan alamat I2C cocok dengan datasheet di knowledge-base/components/.",
+        "Tambahkan resistor pull-up 4.7k Ohm pada SDA dan SCL ke VCC logika bila menggunakan sensor bare."
+      ]
+    }
+  ]
+}

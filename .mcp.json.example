@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "micron-app": {
+      "command": "${workspaceFolder}/services/mcp-engine/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "mcp_engine.stdio_server",
+        "--workspace",
+        "${workspaceFolder}"
+      ],
+      "env": {
+        "MICRON_KB_PATH": "${workspaceFolder}/knowledge-base"
+      }
+    }
+  }
+}

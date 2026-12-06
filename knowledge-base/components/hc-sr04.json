@@ -1,0 +1,24 @@
+{
+  "component_id": "hc-sr04",
+  "name": "HC-SR04 Ultrasonic Distance Sensor (5V Standard)",
+  "category": "distance_sensor",
+  "supply_voltage_v": [4.75, 5.25],
+  "logic_voltage_v": [5.0, 5.0],
+  "typical_current_ma": 2.0,
+  "peak_current_ma": 15.0,
+  "protocol": "GPIO Pulse (TRIG/ECHO)",
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": true,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "min_sampling_interval_ms": 60,
+  "pins": ["VCC", "TRIG", "ECHO", "GND"],
+  "wiring_notes": "BAHAYA 3.3V: Pin ECHO mengeluarkan sinyal 5V! WAJIB gunakan voltage divider (misal 1k + 2k Ohm) atau logic level shifter sebelum dihubungkan ke GPIO ESP32 (3.3V-only).",
+  "recommended_library": "teckel12/NewPing",
+  "provenance": {
+    "source_url": "https://cdn.sparkfun.com/datasheets/Sensors/Proximity/HCSR04.pdf",
+    "datasheet_rev": "ElecFreaks HC-SR04 Ultrasonic Ranging Module Datasheet",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

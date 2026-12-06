@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micronapp.local/schemas/component.schema.json",
+  "title": "IoT Sensor or Actuator Component Specification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "component_id",
+    "name",
+    "category",
+    "supply_voltage_v",
+    "logic_voltage_v",
+    "typical_current_ma",
+    "peak_current_ma",
+    "protocol",
+    "pins",
+    "provenance"
+  ],
+  "properties": {
+    "component_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "category": {
+      "type": "string",
+      "enum": [
+        "power_telemetry",
+        "environment_sensor",
+        "distance_sensor",
+        "motion_sensor",
+        "display",
+        "actuator",
+        "communication",
+        "other"
+      ]
+    },
+    "supply_voltage_v": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "logic_voltage_v": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "typical_current_ma": { "type": "number", "minimum": 0 },
+    "peak_current_ma": { "type": "number", "minimum": 0 },
+    "protocol": { "type": "string", "minLength": 1 },
+    "default_i2c_address": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{2}$" },
+    "alternate_i2c_addresses": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{2}$" }
+    },
+    "inductive_load": { "type": "boolean", "default": false },
+    "requires_level_shifter_for_3v3": { "type": "boolean", "default": false },
+    "requires_pullup_resistor": { "type": "boolean", "default": false },
+    "requires_external_driver": { "type": "boolean", "default": false },
+    "min_sampling_interval_ms": { "type": "integer", "minimum": 0 },
+    "max_bus_voltage_v": { "type": "number", "minimum": 0 },
+    "max_current_a": { "type": "number", "minimum": 0 },
+    "pins": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 2
+    },
+    "wiring_notes": { "type": "string" },
+    "recommended_library": { "type": "string" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_url", "datasheet_rev", "verified_date", "verified_by"],
+      "properties": {
+        "source_url": { "type": "string", "format": "uri" },
+        "datasheet_rev": { "type": "string", "minLength": 1 },
+        "verified_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "verified_by": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

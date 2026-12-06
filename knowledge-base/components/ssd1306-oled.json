@@ -1,0 +1,25 @@
+{
+  "component_id": "ssd1306-oled",
+  "name": "SSD1306 0.96-inch I2C OLED Display Module (128x64)",
+  "category": "display",
+  "supply_voltage_v": [3.3, 5.0],
+  "logic_voltage_v": [3.3, 5.0],
+  "typical_current_ma": 15.0,
+  "peak_current_ma": 25.0,
+  "protocol": "I2C",
+  "default_i2c_address": "0x3C",
+  "alternate_i2c_addresses": ["0x3D"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VCC", "GND", "SCL", "SDA"],
+  "wiring_notes": "Modul breakout 0.96 inci umumnya sudah memiliki regulator 3.3V internal dan pull-up I2C. Alamat default 0x3C (atau 0x3D via jumper).",
+  "recommended_library": "adafruit/Adafruit SSD1306",
+  "provenance": {
+    "source_url": "https://cdn-shop.adafruit.com/datasheets/SSD1306.pdf",
+    "datasheet_rev": "Solomon Systech SSD1306 Rev 1.1",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

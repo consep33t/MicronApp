@@ -1,0 +1,59 @@
+{
+  "version": "1.0.0",
+  "entries": [
+    {
+      "vid": "0x2341",
+      "pid": "0x0043",
+      "chip_name": "Arduino SA ATmega16U2",
+      "windows_driver_note": "Built-in Arduino USB CDC driver di Windows 10/11",
+      "candidate_boards": ["arduino-uno-r3"]
+    },
+    {
+      "vid": "0x2341",
+      "pid": "0x0001",
+      "chip_name": "Arduino SA ATmega8U2/16U2 Legacy",
+      "windows_driver_note": "Built-in Arduino USB CDC driver",
+      "candidate_boards": ["arduino-uno-r3"]
+    },
+    {
+      "vid": "0x2A03",
+      "pid": "0x0043",
+      "chip_name": "Arduino.org ATmega16U2",
+      "windows_driver_note": "Built-in Arduino USB CDC driver",
+      "candidate_boards": ["arduino-uno-r3"]
+    },
+    {
+      "vid": "0x303A",
+      "pid": "0x1001",
+      "chip_name": "Espressif Native USB-JTAG/Serial",
+      "windows_driver_note": "Native USB CDC/JTAG Windows 10/11 tanpa driver tambahan (dipakai oleh ESP32-C3, ESP32-S3, ESP32-C6)",
+      "candidate_boards": ["esp32-c3-supermini", "esp32-s3-devkitc-1"]
+    },
+    {
+      "vid": "0x10C4",
+      "pid": "0xEA60",
+      "chip_name": "Silicon Labs CP2102 / CP2104 UART Bridge",
+      "windows_driver_note": "Memerlukan Silicon Labs CP210x Universal Windows Driver jika belum terpasang",
+      "candidate_boards": ["esp32-devkit-v1", "esp32-s3-devkitc-1"]
+    },
+    {
+      "vid": "0x1A86",
+      "pid": "0x7523",
+      "chip_name": "WCH CH340 / CH341 USB-Serial",
+      "windows_driver_note": "Memerlukan driver WCH CH341SER; pada Windows berikan jeda settle >= 300ms setelah close()",
+      "candidate_boards": ["esp32-devkit-v1", "arduino-uno-r3"]
+    },
+    {
+      "vid": "0x0403",
+      "pid": "0x6001",
+      "chip_name": "FTDI FT232RL USB-UART",
+      "windows_driver_note": "Umumnya otomatis via Windows Update (FTDI VCP Driver)",
+      "candidate_boards": ["arduino-uno-r3", "esp32-devkit-v1"]
+    }
+  ],
+  "provenance": {
+    "source_url": "https://github.com/espressif/usb-pids",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified against Espressif, Arduino SA, Silicon Labs, WCH, FTDI)"
+  }
+}

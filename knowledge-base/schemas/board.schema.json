@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://micronapp.local/schemas/board.schema.json",
+  "title": "Microcontroller Board Specification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "board_id",
+    "name",
+    "mcu",
+    "platformio_board",
+    "logic_voltage_v",
+    "max_gpio_current_ma",
+    "recommended_gpio_current_ma",
+    "total_gpio_current_max_ma",
+    "vin_range_v",
+    "usb_current_limit_ma",
+    "warnings",
+    "pins",
+    "provenance"
+  ],
+  "properties": {
+    "board_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "mcu": { "type": "string", "minLength": 1 },
+    "platformio_board": { "type": "string", "minLength": 1 },
+    "frameworks": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1
+    },
+    "logic_voltage_v": { "type": "number", "exclusiveMinimum": 0 },
+    "five_v_tolerant": { "type": "boolean" },
+    "max_gpio_current_ma": { "type": "number", "exclusiveMinimum": 0 },
+    "recommended_gpio_current_ma": { "type": "number", "exclusiveMinimum": 0 },
+    "total_gpio_current_max_ma": { "type": "number", "exclusiveMinimum": 0 },
+    "vin_range_v": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "usb_current_limit_ma": { "type": "number", "exclusiveMinimum": 0 },
+    "adc2_wifi_conflict": { "type": "boolean" },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "pins": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["functions"],
+        "properties": {
+          "physical_pin": { "type": "integer", "minimum": 1 },
+          "functions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          },
+          "power_rail": { "type": "boolean", "default": false },
+          "strapping": { "type": "boolean", "default": false },
+          "input_only": { "type": "boolean", "default": false },
+          "internal_pullup": { "type": "boolean", "default": true },
+          "safe_general_use": { "type": "boolean", "default": false },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_url", "datasheet_rev", "verified_date", "verified_by"],
+      "properties": {
+        "source_url": { "type": "string", "format": "uri" },
+        "datasheet_rev": { "type": "string", "minLength": 1 },
+        "verified_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "verified_by": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

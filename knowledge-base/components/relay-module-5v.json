@@ -1,0 +1,22 @@
+{
+  "component_id": "relay-module-5v",
+  "name": "5V Single-Channel Optocoupler Relay Module (SRD-05VDC-SL-C)",
+  "category": "actuator",
+  "supply_voltage_v": [5.0, 5.0],
+  "logic_voltage_v": [3.3, 5.0],
+  "typical_current_ma": 5.0,
+  "peak_current_ma": 80.0,
+  "protocol": "GPIO Digital",
+  "inductive_load": true,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": true,
+  "pins": ["VCC", "GND", "IN", "COM", "NO", "NC"],
+  "wiring_notes": "Beban induktif (~70-80mA per channel saat koil aktif). Modul breakout umumnya sudah menyertakan flyback diode & driver transistor/optocoupler; untuk multi-channel gunakan suplai 5V eksternal dengan common GND (kecuali mode isolasi JD-VCC).",
+  "provenance": {
+    "source_url": "https://components101.com/switches/5v-single-channel-relay-module-pinout-features-applications-working-datasheet",
+    "datasheet_rev": "SRD-05VDC-SL-C 5V Relay Module Reference",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

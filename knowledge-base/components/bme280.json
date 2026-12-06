@@ -1,0 +1,25 @@
+{
+  "component_id": "bme280",
+  "name": "Bosch BME280 Temperature, Humidity & Pressure Sensor",
+  "category": "environment_sensor",
+  "supply_voltage_v": [1.71, 3.6],
+  "logic_voltage_v": [1.2, 3.6],
+  "typical_current_ma": 0.0036,
+  "peak_current_ma": 0.72,
+  "protocol": "I2C",
+  "default_i2c_address": "0x76",
+  "alternate_i2c_addresses": ["0x77"],
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": false,
+  "requires_external_driver": false,
+  "pins": ["VCC", "GND", "SCL", "SDA", "CSB", "SDO"],
+  "wiring_notes": "Chip bare hanya toleran 3.6V; untuk MCU 5V (Arduino Uno) gunakan breakout board dengan regulator & level shifter. SDO=GND -> 0x76, SDO=VDD -> 0x77.",
+  "recommended_library": "adafruit/Adafruit BME280 Library",
+  "provenance": {
+    "source_url": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
+    "datasheet_rev": "Bosch Sensortec BST-BME280-DS002",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

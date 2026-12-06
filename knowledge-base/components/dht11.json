@@ -1,0 +1,24 @@
+{
+  "component_id": "dht11",
+  "name": "DHT11 Temperature & Humidity Sensor",
+  "category": "environment_sensor",
+  "supply_voltage_v": [3.3, 5.5],
+  "logic_voltage_v": [3.3, 5.5],
+  "typical_current_ma": 1.0,
+  "peak_current_ma": 2.5,
+  "protocol": "1-Wire Custom",
+  "inductive_load": false,
+  "requires_level_shifter_for_3v3": false,
+  "requires_pullup_resistor": true,
+  "requires_external_driver": false,
+  "min_sampling_interval_ms": 1000,
+  "pins": ["VCC", "DATA", "GND"],
+  "wiring_notes": "Gunakan resistor pull-up 4.7k-10k Ohm antara DATA dan VCC jika menggunakan sensor bare (bukan modul PCB dengan pull-up internal).",
+  "recommended_library": "adafruit/DHT sensor library",
+  "provenance": {
+    "source_url": "https://www.mouser.com/datasheet/2/758/DHT11-Technical-Data-Sheet-Translated-Version-1143054.pdf",
+    "datasheet_rev": "Aosong DHT11 Technical Datasheet",
+    "verified_date": "2026-12-06",
+    "verified_by": "micron-phase0-researcher (web-verified)"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least-privilege capability for micronApp main window and Python MCP sidecar",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "binaries/micron-engine",
+          "sidecar": true,
+          "args": [
+            "--workspace",
+            { "validator": "^[A-Za-z0-9_.:/\\\\ -]+$" },
+            "--parent-pid",
+            { "validator": "^[0-9]+$" }
+          ]
+        }
+      ]
+    }
+  ]
+}
