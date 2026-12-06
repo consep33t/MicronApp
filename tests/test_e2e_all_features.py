@@ -640,3 +640,81 @@ async def test_v250_memory_partition_analyzer_and_kb_components(tmp_path: pathli
         assert mem["elf_status"] == "ELF_NOT_FOUND"
         assert mem["partition_source"] == "project"
         assert mem["partitions"]["valid"] is True
+
+
+@pytest.mark.asyncio
+async def test_v260_protocol_crc_and_modbus_rtu(tmp_path: pathlib.Path) -> None:
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v260.sqlite",
+        port=8795,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8795"
+    ) as client:
+        # Known standard ASCII test vector "123456789"
+        crc_ascii = (
+            await client.post(
+                "/api/tools/crc",
+                json={"payload": "123456789", "input_format": "ascii"},
+                headers=headers,
+            )
+        ).json()
+        assert crc_ascii["ok"] is True
+        assert crc_ascii["crc16_ccitt_false"] == "0x29B1"
+        assert crc_ascii["crc32_ieee"] == "0xCBF43926"
+        assert crc_ascii["crc16_modbus"] == "0x4B37"
+
+        # Known Dallas/Maxim 1-Wire ROM vector
+        crc_1w = (
+            await client.post(
+                "/api/tools/crc",
+                json={"payload": "02 1C B8 01 00 00 00", "input_format": "hex"},
+                headers=headers,
+            )
+        ).json()
+        assert crc_1w["ok"] is True and crc_1w["crc8_maxim"] == "0xA2"
+
+        # Invalid odd-length hex rejected cleanly
+        bad_hex = (
+            await client.post(
+                "/api/tools/crc",
+                json={"payload": "01 03 F", "input_format": "hex"},
+                headers=headers,
+            )
+        ).json()
+        assert bad_hex["ok"] is False
+
+        # Modbus-RTU build -> verify round-trip
+        built = (
+            await client.post(
+                "/api/tools/modbus-frame",
+                json={"slave_id": 1, "function_code": 3, "start_address": 0, "quantity_or_value": 2},
+                headers=headers,
+            )
+        ).json()
+        assert built["ok"] is True
+        assert built["hex_frame"] == "01 03 00 00 00 02 C4 0B"
+
+        ver_ok = (
+            await client.post(
+                "/api/tools/modbus-verify",
+                json={"hex_frame": built["hex_frame"]},
+                headers=headers,
+            )
+        ).json()
+        assert ver_ok["ok"] is True and ver_ok["crc_valid"] is True and ver_ok["slave_id"] == 1
+
+        ver_bad = (
+            await client.post(
+                "/api/tools/modbus-verify",
+                json={"hex_frame": "01 03 00 00 00 02 FF FF"},
+                headers=headers,
+            )
+        ).json()
+        assert ver_bad["ok"] is True and ver_bad["crc_valid"] is False

@@ -2,6 +2,11 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.6.0] - 2026-12-07
+### Added
+- **Interactive Protocol, Register Bitfield & CRC Lab (`/lab` -> `ProtocolBitTools.tsx`, `protocol_tools.py`)**: Added 4 offline embedded protocol utilities: **32-Bit Register Bitfield Toggle Grid** (live Hex/Dec/C-bitmask), **Multi-Algorithm CRC Calculator** (CRC-8 Maxim/1-Wire, CRC-16 Modbus RTU + LE append bytes, CRC-16 CCITT-FALSE, CRC-32 IEEE, XOR8, Sum8), **IEEE-754 Float32 <-> 4-Byte Hex Inspector** (ABCD / DCBA / Modbus CDAB), and **Modbus-RTU Frame Builder & CRC Verifier**. Also exposed via `POST /api/tools/crc`, `POST /api/tools/modbus-frame`, `POST /api/tools/modbus-verify`, and MCP tool `compute_protocol_crc`.
+- **Upgraded Serial Plotter (`SerialPlotter.tsx`)**: Added multi-format parsing (`key=val`, `key:val`, JSON telemetry, and MicronLink `{"ml":"vpin"}` frames), per-channel visibility chips, live `last / min / avg / max` stats, Pause/Resume capture, window size selector (`50 / 120 / 300`), and `.csv` export.
+
 ## [2.5.0] - 2026-12-07
 ### Added
 - **Firmware Memory Map & ESP32 Partition Table Studio (`dev_tools.py`, `MemoryPartitionStudio.tsx`)**: Added a dedicated `Memory & Partitions` tab in the IDE console with a visual proportional Flash partition bar (`boot`, `nvs`, `otadata`, `app0`, `app1`, `spiffs`, `coredump`), presets (`default`, `min_spiffs`, `huge_app`, `no_ota`), strict alignment/overlap/capacity CSV validator (`POST /api/partitions/parse`, `POST /api/partitions/save`), and real ELF section + top-symbol analyzer (`GET /api/debug/memory-map`, MCP tools `analyze_firmware_memory_map` & `validate_partition_csv`) running `xtensa-esp32-elf-size` / `nm -S` (`shell=False`) with honest `ELF_NOT_FOUND` reporting when unbuilt.

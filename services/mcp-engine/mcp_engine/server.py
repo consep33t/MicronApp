@@ -40,6 +40,11 @@ from mcp_engine.dev_tools import (
 from mcp_engine.iot_stack import LocalIotStack, generate_iot_db_schema
 from mcp_engine.kb import KnowledgeBase
 from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold, install_micronlink_library
+from mcp_engine.protocol_tools import (
+    build_modbus_rtu_frame,
+    compute_checksums,
+    verify_modbus_rtu_frame,
+)
 from mcp_engine.security import RawLocalSecurityMiddleware
 from mcp_engine.serial_mux import SerialFactory, SerialMultiplexer, default_serial_factory
 
@@ -481,6 +486,11 @@ def build_mcp_server(state: EngineState) -> MCPServer:
         """Validate ESP32 partitions.csv alignment, overlaps, and flash capacity."""
         return parse_and_validate_partitions(csv_text=csv_text, flash_size_mb=flash_size_mb)
 
+    @mcp.tool()
+    def compute_protocol_crc(payload: str, input_format: str = "hex") -> dict[str, Any]:
+        """Compute CRC-8 Maxim, CRC-16 Modbus/CCITT, CRC-32 IEEE, XOR8, and Sum8."""
+        return compute_checksums(payload=payload, input_format=input_format)
+
     return mcp
 
 
@@ -538,7 +548,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.5.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.6.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1447,6 +1457,26 @@ def create_app(
             return res
         except (ValueError, PermissionError) as exc:
             return {"ok": False, "error": str(exc)}
+
+    @api.post("/api/tools/crc")
+    async def api_tools_crc(body: dict[str, Any]) -> dict[str, Any]:
+        return compute_checksums(
+            payload=str(body.get("payload", "")),
+            input_format=str(body.get("input_format", "hex")),
+        )
+
+    @api.post("/api/tools/modbus-frame")
+    async def api_tools_modbus_frame(body: dict[str, Any]) -> dict[str, Any]:
+        return build_modbus_rtu_frame(
+            slave_id=int(body.get("slave_id", 1)),
+            function_code=int(body.get("function_code", 3)),
+            start_address=int(body.get("start_address", 0)),
+            quantity_or_value=int(body.get("quantity_or_value", 2)),
+        )
+
+    @api.post("/api/tools/modbus-verify")
+    async def api_tools_modbus_verify(body: dict[str, Any]) -> dict[str, Any]:
+        return verify_modbus_rtu_frame(hex_frame=str(body.get("hex_frame", "")))
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

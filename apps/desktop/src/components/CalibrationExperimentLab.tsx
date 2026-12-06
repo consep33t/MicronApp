@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HardwareCalculators } from './HardwareCalculators';
+import { ProtocolBitTools } from './ProtocolBitTools';
 
 interface CalPoint {
   raw: string;
@@ -67,7 +68,9 @@ export function CalibrationExperimentLab({
   serialLines,
   onFilesUpdated,
 }: CalibrationExperimentLabProps) {
-  const [subTab, setSubTab] = useState<'calibration' | 'experiments' | 'calculators'>('calibration');
+  const [subTab, setSubTab] = useState<'calibration' | 'experiments' | 'calculators' | 'protocol'>(
+    'calibration',
+  );
 
   // Calibration state
   const [sensorName, setSensorName] = useState('adc_voltage');
@@ -231,6 +234,13 @@ export function CalibrationExperimentLab({
           onClick={() => setSubTab('calculators')}
         >
           HW Calculators
+        </button>
+        <button
+          className={subTab === 'protocol' ? 'subtab active' : 'subtab'}
+          data-testid="lab-tab-protocol"
+          onClick={() => setSubTab('protocol')}
+        >
+          Protocol &amp; CRC
         </button>
       </div>
 
@@ -504,6 +514,7 @@ export function CalibrationExperimentLab({
       )}
 
       {subTab === 'calculators' && <HardwareCalculators />}
+      {subTab === 'protocol' && <ProtocolBitTools />}
     </div>
   );
 }

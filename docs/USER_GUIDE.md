@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.5.0** from initial setup to hardware flashing, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.6.0** from initial setup to hardware flashing, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -118,6 +118,8 @@ Click **`↗ IoT & Lab`** in the IDE topbar to open the dual-panel engineering l
   3. If 3 consecutive attempts fail, the run automatically transitions to `CIRCUIT_BREAKER_TRIPPED` and blocks further automated retries until you inspect the root cause.
 - **HW Calculators**:
   - Offline deterministic bench calculators for **LED Current-Limiting Resistor** (nearest E24 standard + wattage rating), **Voltage Divider** (with 3.3V GPIO safety warning & 12-bit ESP32 ADC count), **I2C Pull-Up Range** (NXP UM10204 100kHz/400kHz), **Battery & Deep-Sleep Runtime**, and **ESP32 LEDC PWM Resolution**.
+- **Protocol & CRC**:
+  - Offline **32-Bit Register Bitfield** toggle grid with C bitmask output, **CRC-8 Maxim / CRC-16 Modbus / CCITT / CRC-32 IEEE** calculator, **IEEE-754 Float32** endianness byte inspector, and **Modbus-RTU** TX frame builder & RX CRC verifier.
 
 ---
 
