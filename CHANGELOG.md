@@ -2,6 +2,12 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.8.0] - 2026-12-07
+### Added
+- **Firmware Starter Template Gallery (`templates_gallery.py`, `BoardProjectManager.tsx`)**: Added 5 compile-ready PlatformIO starter templates (`micronlink-telemetry`, `i2c-bus-scanner-diag`, `esp32-deepsleep-node`, `esp32-pwm-servo-controller`, `esp32-wifi-sta-diag`) with live code preview and one-click project scaffolding (`GET /api/templates`, `POST /api/templates/apply`, MCP tool `scaffold_firmware_template`; `micronlink-telemetry` automatically copies bundled `MicronLink` library and verified via real `pio run` compilation).
+- **Controller Session Telemetry Recorder (`/controller` -> `EnterpriseController.tsx`)**: Added `● Record` / `■ Stop (N)` toggle and `Export CSV` action in the `/controller` header to capture timestamped real TX commands and incoming MicronLink virtual-pin RX samples cleanly without synthetic data.
+- **Serial Plotter MicronLink Format Compatibility (`SerialPlotter.tsx`)**: Extended JSON parser to recognize both `{"ml":"vpin","pin":"V1","val":...}` and `{"ml":"vpin","v":1,"val":...}` packets.
+
 ## [2.7.0] - 2026-12-07
 ### Added
 - **SQLite-Persisted Serial Command Macros Deck (`lab_engine.py`, `SerialMonitor.tsx`)**: Added collapsible one-click **Macros** bar in Serial Monitor backed by `serial_macros` SQLite table (`GET /api/serial/macros`, `POST /api/serial/macros`, `POST /api/serial/macros/delete`), pre-seeded with `AT Ping`, `AT+GMR`, `MicronLink V0=1/0`, and `Bridge Identify`, plus inline creation/deletion of custom command buttons.

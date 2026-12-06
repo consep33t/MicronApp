@@ -15,9 +15,15 @@ function extractMetricsFromLine(line: string): [string, number][] {
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
       const obj = JSON.parse(trimmed) as Record<string, unknown>;
-      if (obj.ml === 'vpin' && typeof obj.v === 'number' && typeof obj.val === 'number' && Number.isFinite(obj.val)) {
-        out.push([`V${obj.v}`, obj.val]);
-        return out;
+      if (obj.ml === 'vpin' && typeof obj.val === 'number' && Number.isFinite(obj.val)) {
+        if (typeof obj.pin === 'string' && obj.pin) {
+          out.push([obj.pin, obj.val]);
+          return out;
+        }
+        if (typeof obj.v === 'number') {
+          out.push([`V${obj.v}`, obj.val]);
+          return out;
+        }
       }
       for (const [k, v] of Object.entries(obj)) {
         if (IGNORED_KEYS.has(k)) continue;

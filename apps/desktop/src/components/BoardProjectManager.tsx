@@ -16,6 +16,17 @@ interface PartitionPreset {
   csv: string;
 }
 
+interface FirmwareTemplate {
+  id: string;
+  name: string;
+  description: string;
+  boards: string[];
+  tags: string[];
+  include_micronlink: boolean;
+  main_cpp: string;
+  platformio_ini: string;
+}
+
 interface BoardProjectManagerProps {
   apiBase: string;
   projects: string[];
@@ -50,18 +61,63 @@ export function BoardProjectManager({
   const [otaAuth, setOtaAuth] = useState('');
   const [presets, setPresets] = useState<Record<string, PartitionPreset>>({});
   const [selectedPreset, setSelectedPreset] = useState('default_4mb');
+  const [templates, setTemplates] = useState<FirmwareTemplate[]>([]);
+  const [selectedTplId, setSelectedTplId] = useState('micronlink-telemetry');
+  const [tplProjName, setTplProjName] = useState('my-esp32-node');
+  const [showTplPreview, setShowTplPreview] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void (async () => {
-      const res = await fetch(`${apiBase}/api/partitions/presets`, { headers: authHeaders() });
-      if (res.ok) {
-        const data = (await res.json()) as { presets: Record<string, PartitionPreset> };
+      const [pRes, tRes] = await Promise.all([
+        fetch(`${apiBase}/api/partitions/presets`, { headers: authHeaders() }),
+        fetch(`${apiBase}/api/templates`, { headers: authHeaders() }),
+      ]);
+      if (pRes.ok) {
+        const data = (await pRes.json()) as { presets: Record<string, PartitionPreset> };
         setPresets(data.presets);
+      }
+      if (tRes.ok) {
+        const tData = (await tRes.json()) as { ok: boolean; templates?: FirmwareTemplate[] };
+        if (tData.ok && tData.templates && tData.templates.length > 0) {
+          setTemplates(tData.templates);
+          setSelectedTplId(tData.templates[0].id);
+        }
       }
     })();
   }, [apiBase, authHeaders]);
+
+  async function handleApplyTemplate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tplProjName.trim()) return;
+    setBusy(true);
+    setStatus(`Scaffolding ${selectedTplId} -> workspaces/${tplProjName.trim()}...`);
+    try {
+      const res = await fetch(`${apiBase}/api/templates/apply`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          template_id: selectedTplId,
+          project_name: tplProjName.trim(),
+          board_id: newProjBoard,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { ok: boolean; project_path?: string; error?: string };
+        if (data.ok && data.project_path) {
+          setStatus(`Created ${data.project_path} from template ${selectedTplId}`);
+          await onRefreshProjects();
+          await onSelectProject(data.project_path);
+          await onFilesChanged();
+        } else {
+          setStatus(data.error ?? 'Template apply failed');
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
@@ -180,6 +236,7 @@ export function BoardProjectManager({
   }
 
   const activePreset = presets[selectedPreset];
+  const activeTemplate = templates.find((t) => t.id === selectedTplId) ?? templates[0] ?? null;
 
   return (
     <div className="control-stack">
@@ -192,6 +249,72 @@ export function BoardProjectManager({
             </option>
           ))}
         </select>
+      </section>
+
+      <section className="card" data-testid="firmware-template-gallery">
+        <div className="section-title">Firmware Starter Templates</div>
+        <form className="control-stack" onSubmit={(e) => void handleApplyTemplate(e)}>
+          <select
+            aria-label="Firmware Starter Template"
+            data-testid="template-select"
+            value={selectedTplId}
+            onChange={(e) => setSelectedTplId(e.target.value)}
+          >
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          {activeTemplate && (
+            <>
+              <div className="hint-text">{activeTemplate.description}</div>
+              <div className="inline-row" style={{ flexWrap: 'wrap', gap: 4 }}>
+                {activeTemplate.tags.map((tag) => (
+                  <span key={tag} className="badge-muted">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          <input
+            type="text"
+            data-testid="template-project-name"
+            value={tplProjName}
+            onChange={(e) => setTplProjName(e.target.value)}
+            placeholder="Project folder (e.g. sensor-node)"
+          />
+          <div className="btn-row">
+            <button type="submit" disabled={busy || !activeTemplate} data-testid="template-create-btn">
+              Create from Template
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTplPreview((v) => !v)}
+              disabled={!activeTemplate}
+            >
+              {showTplPreview ? 'Hide Code' : 'Preview'}
+            </button>
+          </div>
+          {showTplPreview && activeTemplate && (
+            <pre
+              className="build-pre"
+              style={{
+                maxHeight: 160,
+                overflow: 'auto',
+                margin: 0,
+                padding: '6px 8px',
+                background: '#070d19',
+                border: '1px solid #1e293b',
+                borderRadius: 6,
+                fontSize: 10.5,
+              }}
+            >
+              {activeTemplate.main_cpp}
+            </pre>
+          )}
+        </form>
       </section>
 
       <section className="card">

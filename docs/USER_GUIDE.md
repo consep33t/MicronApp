@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.7.0** from initial setup to hardware flashing, serial command macros, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & I2C address remapping, C++ sketch generation, custom drag-and-drop IoT controller creation, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.8.0** from initial setup to starter templates, hardware flashing, serial command macros, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & I2C address remapping, C++ sketch generation, custom drag-and-drop IoT controller creation & CSV session recording, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -32,7 +32,7 @@ http://localhost:1420/?token=<SESSION_TOKEN>
 6. Use the Serial Monitor toolbar to filter live logs by keyword or regex (`.*`), toggle timestamps (`TS`) or auto-scroll (`Scroll: ON/PAUSED`), open the SQLite-persisted **Macros** bar for one-click AT/MicronLink/custom commands, download captured sessions (`Export .log` / `Export .csv`), or click **Decode Crash** to parse ESP32 `Guru Meditation Error` / `rst:0x...` / `Backtrace:` dumps and resolve exact source lines via `addr2line` against `.pio/build/<env>/firmware.elf`.
 
 ### 2.2 Editing, Compiling & Flashing
-- Use the **Project Explorer** to open `src/main.cpp`, `platformio.ini`, or `partitions.csv`.
+- Use the **Project Explorer** to open `src/main.cpp`, `platformio.ini`, or `partitions.csv`, or open the **Boards** sidebar tab to create a ready-to-compile project from the **Firmware Starter Templates** gallery (`MicronLink Interactive Node`, `I2C Bus Scanner`, `ESP32 Deep-Sleep`, `PWM Servo`, `WiFi STA Diag`).
 - Select the build environment (`env:<name>`) in the topbar—environments are automatically parsed from `platformio.ini`.
 - Click **Save**, **Compile**, or **Flash (`COMx`)**. Build logs appear in the **Build Output** tab.
 - Open the **Memory & Partitions** tab to inspect the visual ESP32 Flash partition layout (`default`, `min_spiffs`, `huge_app`, `no_ota`), validate & save `partitions.csv` (checking 64KB app alignment, 4KB data alignment, overlaps, and flash capacity), and inspect real `.pio/build/<env>/firmware.elf` section sizes and top Flash/RAM symbols.
@@ -73,6 +73,7 @@ Use the **Hardware Link** section on the left rail to pick your board (`COM3`/`C
 
 ### 3.3 Multiple Named Dashboards, Automation Rules & JSON Backup
 - **Save Layout**: Persists the current dashboard into local SQLite.
+- **Session Telemetry Recorder**: Click **`● Record`** in the canvas header to capture real timestamped virtual-pin commands (`tx`) and incoming board readings (`rx`), then click **`Export CSV`** to download the recorded session.
 - **Dashboards & JSON tab**: Create and switch between multiple named dashboards (e.g., `default`, `motor-bench`, `greenhouse`), export/import layout JSON, or download a Markdown snapshot report.
 - **Rules tab**: Create SQLite-persisted `IF <metric> <op> <threshold> THEN <mqtt_publish | serial_cmd | alert>` automation rules and verify them with **Test Trigger**.
 

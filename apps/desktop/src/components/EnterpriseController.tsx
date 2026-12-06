@@ -288,6 +288,12 @@ export function EnterpriseController({
   const [selectedId, setSelectedId] = useState<string | null>(DEFAULT_WIDGETS[0].id);
   const [calProfiles, setCalProfiles] = useState<CalProfile[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recStartedAt, setRecStartedAt] = useState<number>(0);
+  const [recordedSamples, setRecordedSamples] = useState<
+    { ts_iso: string; elapsed_ms: number; source: 'tx' | 'rx'; vpin: string; value: string }[]
+  >([]);
+  const lastRecSerialLenRef = useRef<number>(serialLines.length);
   const [importJsonText, setImportJsonText] = useState<string>('');
   const [termDrafts, setTermDrafts] = useState<Record<string, string>>({});
 
@@ -402,8 +408,75 @@ export function EnterpriseController({
     return prof.slope * raw + prof.offset;
   };
 
+  // Record real incoming MicronLink vpin frames whenever session recorder is active
+  useEffect(() => {
+    if (!recording) {
+      lastRecSerialLenRef.current = serialLines.length;
+      return;
+    }
+    const prevLen = lastRecSerialLenRef.current;
+    if (serialLines.length <= prevLen) return;
+    const newLines = serialLines.slice(prevLen);
+    lastRecSerialLenRef.current = serialLines.length;
+    const added: { ts_iso: string; elapsed_ms: number; source: 'tx' | 'rx'; vpin: string; value: string }[] = [];
+    const now = Date.now();
+    for (const line of newLines) {
+      if (!line.includes('"ml":"vpin"')) continue;
+      try {
+        const parsed = JSON.parse(line.trim()) as { ml?: string; pin?: string; val?: number };
+        if (parsed.ml === 'vpin' && parsed.pin && typeof parsed.val === 'number') {
+          added.push({
+            ts_iso: new Date(now).toISOString(),
+            elapsed_ms: Math.max(0, now - recStartedAt),
+            source: 'rx',
+            vpin: parsed.pin,
+            value: String(parsed.val),
+          });
+        }
+      } catch {
+        // ignore non-JSON
+      }
+    }
+    if (added.length > 0) {
+      setRecordedSamples((prev) => [...prev, ...added].slice(-5000));
+    }
+  }, [recStartedAt, recording, serialLines]);
+
+  const exportRecordedCsv = () => {
+    if (recordedSamples.length === 0) return;
+    const rows = ['ts_iso,elapsed_ms,source,vpin,value'];
+    for (const s of recordedSamples) {
+      rows.push(`${s.ts_iso},${s.elapsed_ms},${s.source},${s.vpin},"${s.value.replace(/"/g, '""')}"`);
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `micronlink-session-${dashboardName}-${Date.now()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatusMsg(`Exported ${recordedSamples.length} recorded session samples to CSV.`);
+  };
+
   const dispatchCommand = async (widget: ControllerWidget, nextVal: string | number) => {
     setWidgets((prev) => prev.map((w) => (w.id === widget.id ? { ...w, value: nextVal } : w)));
+    if (recording) {
+      const now = Date.now();
+      setRecordedSamples((prev) =>
+        [
+          ...prev,
+          {
+            ts_iso: new Date(now).toISOString(),
+            elapsed_ms: Math.max(0, now - recStartedAt),
+            source: 'tx' as const,
+            vpin: widget.vpin,
+            value: String(nextVal),
+          },
+        ].slice(-5000),
+      );
+    }
     if ((transport === 'hybrid' || transport === 'serial') && targetPort) {
       onSendSerial(targetPort, `ML:${widget.vpin}=${nextVal}`);
     }
@@ -936,6 +1009,35 @@ export function EnterpriseController({
           </div>
 
           <div className="inline-row">
+            <button
+              type="button"
+              className={recording ? 'btn-danger' : 'btn-sm'}
+              data-testid="ctrl-record-btn"
+              onClick={() => {
+                if (!recording) {
+                  setRecordedSamples([]);
+                  setRecStartedAt(Date.now());
+                  lastRecSerialLenRef.current = serialLines.length;
+                  setRecording(true);
+                  setStatusMsg('Session telemetry recorder started (capturing real TX/RX virtual pin events).');
+                } else {
+                  setRecording(false);
+                  setStatusMsg(`Recorder stopped (${recordedSamples.length} samples captured).`);
+                }
+              }}
+            >
+              {recording ? `■ Stop (${recordedSamples.length})` : `● Record${recordedSamples.length > 0 ? ` (${recordedSamples.length})` : ''}`}
+            </button>
+            {recordedSamples.length > 0 && (
+              <button
+                type="button"
+                className="btn-sm"
+                data-testid="ctrl-export-rec-csv"
+                onClick={exportRecordedCsv}
+              >
+                Export CSV
+              </button>
+            )}
             <button
               type="button"
               className={`btn-sm ${editMode ? 'mode-pill-edit' : 'mode-pill-live'}`}

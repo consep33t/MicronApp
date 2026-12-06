@@ -830,3 +830,58 @@ async def test_v270_serial_macros_i2c_remapper_and_kb_components(tmp_path: pathl
             )
         ).json()
         assert sk["ok"] is True and "ADDR_INA226 = 0x41" in sk["code"]
+
+
+@pytest.mark.asyncio
+async def test_v280_firmware_template_gallery(tmp_path: pathlib.Path) -> None:
+    shutil.copytree(
+        REPO_ROOT / "firmware" / "libs" / "MicronLink",
+        tmp_path / "firmware" / "libs" / "MicronLink",
+    )
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v280.sqlite",
+        port=8797,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8797"
+    ) as client:
+        tpls = (await client.get("/api/templates", headers=headers)).json()
+        assert tpls["ok"] is True and len(tpls["templates"]) >= 5
+
+        applied = (
+            await client.post(
+                "/api/templates/apply",
+                json={
+                    "template_id": "micronlink-telemetry",
+                    "project_name": "starter-ml-node",
+                    "board_id": "esp32-devkit-v1",
+                },
+                headers=headers,
+            )
+        ).json()
+        assert applied["ok"] is True
+        assert applied["project_path"] == "workspaces/starter-ml-node"
+        assert applied["micronlink_installed"] is True
+        assert (tmp_path / "workspaces" / "starter-ml-node" / "src" / "main.cpp").is_file()
+        assert (
+            tmp_path / "workspaces" / "starter-ml-node" / "lib" / "MicronLink" / "src" / "MicronLink.h"
+        ).is_file()
+
+        bad = (
+            await client.post(
+                "/api/templates/apply",
+                json={
+                    "template_id": "nonexistent-tpl",
+                    "project_name": "x",
+                    "board_id": "esp32-devkit-v1",
+                },
+                headers=headers,
+            )
+        ).json()
+        assert bad["ok"] is False

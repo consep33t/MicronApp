@@ -47,6 +47,7 @@ from mcp_engine.protocol_tools import (
 )
 from mcp_engine.security import RawLocalSecurityMiddleware
 from mcp_engine.serial_mux import SerialFactory, SerialMultiplexer, default_serial_factory
+from mcp_engine.templates_gallery import apply_firmware_template, list_firmware_templates
 
 
 @dataclass
@@ -491,6 +492,30 @@ def build_mcp_server(state: EngineState) -> MCPServer:
         """Compute CRC-8 Maxim, CRC-16 Modbus/CCITT, CRC-32 IEEE, XOR8, and Sum8."""
         return compute_checksums(payload=payload, input_format=input_format)
 
+    @mcp.tool()
+    async def scaffold_firmware_template(
+        template_id: str,
+        project_name: str,
+        board_id: str = "esp32-devkit-v1",
+    ) -> dict[str, Any]:
+        """Create a PlatformIO firmware project from a verified built-in starter template."""
+        res = apply_firmware_template(
+            workspace_root=state.config.workspace_root,
+            template_id=template_id,
+            project_name=project_name,
+            board_id=board_id,
+        )
+        if res.get("ok"):
+            state.active_project = str(res["project_path"])
+            await state.broadcast_event(
+                {
+                    "event": "FILE_CHANGED",
+                    "rel_path": "src/main.cpp",
+                    "triggered_by": "template_gallery",
+                }
+            )
+        return res
+
     return mcp
 
 
@@ -548,7 +573,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.7.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.8.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1497,6 +1522,29 @@ def create_app(
     @api.post("/api/serial/macros/delete")
     async def api_serial_macros_delete(body: dict[str, Any]) -> dict[str, Any]:
         return state.lab.delete_serial_macro(int(body.get("id", 0)))
+
+    @api.get("/api/templates")
+    async def api_templates_list() -> dict[str, Any]:
+        return {"ok": True, "templates": list_firmware_templates()}
+
+    @api.post("/api/templates/apply")
+    async def api_templates_apply(body: dict[str, Any]) -> dict[str, Any]:
+        res = apply_firmware_template(
+            workspace_root=state.config.workspace_root,
+            template_id=str(body.get("template_id", "")).strip(),
+            project_name=str(body.get("project_name", "")).strip(),
+            board_id=str(body.get("board_id", "esp32-devkit-v1")).strip(),
+        )
+        if res.get("ok"):
+            state.active_project = str(res["project_path"])
+            await state.broadcast_event(
+                {
+                    "event": "FILE_CHANGED",
+                    "rel_path": "src/main.cpp",
+                    "triggered_by": "template_gallery",
+                }
+            )
+        return res
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:
