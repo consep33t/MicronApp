@@ -92,6 +92,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ConsoleTab>('serial');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [diagOpen, setDiagOpen] = useState(false);
+  const [diagBusy, setDiagBusy] = useState(false);
+  const [diagMarkdown, setDiagMarkdown] = useState<string>('');
+  const [diagCopied, setDiagCopied] = useState(false);
 
   const sessionToken = new URLSearchParams(window.location.search).get('token') ?? '';
   const wsUrl = sessionToken
@@ -643,6 +647,39 @@ export function App() {
           >
             Reset Layout
           </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            data-testid="topbar-diag-btn"
+            title="Generate secret-sanitized Markdown diagnostics bundle"
+            onClick={() =>
+              void (async () => {
+                setDiagOpen(true);
+                setDiagBusy(true);
+                try {
+                  const res = await fetch(`${API_BASE}/api/diagnostics/bundle`, {
+                    method: 'POST',
+                    headers: authHeaders(),
+                    body: JSON.stringify({
+                      project_path: projectPath,
+                      env: activeEnv,
+                      board_id: activeBoardId,
+                      port: activePort,
+                      serial_tail: serialLines.slice(-30).map((s) => s.line),
+                    }),
+                  });
+                  if (res.ok) {
+                    const data = (await res.json()) as { ok: boolean; markdown?: string };
+                    setDiagMarkdown(data.markdown ?? '');
+                  }
+                } finally {
+                  setDiagBusy(false);
+                }
+              })()
+            }
+          >
+            Diag Report
+          </button>
         </div>
         <div className="topbar-meta">
           {busyAction && <span>{busyAction}</span>}
@@ -1153,6 +1190,10 @@ export function App() {
                 { label: 'Wiring Assistant (SVG Schematic)', run: () => setSidebarTab('wiring') },
                 { label: 'Board & Project Manager', run: () => setSidebarTab('boards') },
                 { label: 'Library Manager', run: () => setSidebarTab('libraries') },
+                {
+                  label: 'Export Diagnostics Report (Sanitized Markdown)',
+                  run: () => document.querySelector<HTMLButtonElement>('[data-testid="topbar-diag-btn"]')?.click(),
+                },
               ]
                 .filter((c) => c.label.toLowerCase().includes(cmdQuery.toLowerCase()))
                 .map((c) => (
@@ -1169,6 +1210,86 @@ export function App() {
                   </button>
                 ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {diagOpen && (
+        <div
+          className="cmd-palette-backdrop"
+          style={{ paddingTop: 40 }}
+          role="dialog"
+          aria-label="Sanitized Diagnostics Bundle"
+          data-testid="diag-bundle-modal"
+          onClick={() => setDiagOpen(false)}
+        >
+          <div
+            className="cmd-palette-box"
+            style={{ width: 'min(780px, 94vw)', maxHeight: '86vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="wb-section-title" style={{ marginBottom: 8 }}>
+              <strong>Sanitized Diagnostics Report (Markdown)</strong>
+              <button type="button" className="btn-sm" onClick={() => setDiagOpen(false)}>
+                Close
+              </button>
+            </div>
+            <div className="hint-text" style={{ marginBottom: 8 }}>
+              Session tokens, API keys, and local user paths are automatically redacted prior to export.
+            </div>
+            <div className="inline-row" style={{ gap: 8, marginBottom: 8 }}>
+              <button
+                type="button"
+                className="btn-accent"
+                disabled={diagBusy || !diagMarkdown}
+                onClick={() => {
+                  const blob = new Blob([diagMarkdown], { type: 'text/markdown;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `micronapp-diagnostics-${Date.now()}.md`;
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                Download .md
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={diagBusy || !diagMarkdown}
+                onClick={() => {
+                  if (navigator.clipboard) {
+                    void navigator.clipboard.writeText(diagMarkdown);
+                    setDiagCopied(true);
+                    setTimeout(() => setDiagCopied(false), 1800);
+                  }
+                }}
+              >
+                {diagCopied ? 'Copied!' : 'Copy Markdown'}
+              </button>
+            </div>
+            {diagBusy ? (
+              <div className="hint-text">Collecting diagnostics...</div>
+            ) : (
+              <pre
+                className="build-pre"
+                data-testid="diag-bundle-preview"
+                style={{
+                  maxHeight: 380,
+                  overflow: 'auto',
+                  margin: 0,
+                  padding: '10px 12px',
+                  background: '#070d19',
+                  border: '1px solid #1e293b',
+                  borderRadius: 6,
+                }}
+              >
+                {diagMarkdown}
+              </pre>
+            )}
           </div>
         </div>
       )}

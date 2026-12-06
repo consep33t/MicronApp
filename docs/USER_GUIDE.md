@@ -1,6 +1,6 @@
 # micronApp User Guide
 
-This guide walks through every workspace and workflow in **micronApp v2.8.0** from initial setup to starter templates, hardware flashing, serial command macros, ESP32 crash decoding, Flash/ELF memory & partition analysis, live topology & I2C address remapping, C++ sketch generation, custom drag-and-drop IoT controller creation & CSV session recording, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
+This guide walks through every workspace and workflow in **micronApp v2.9.0** from initial setup to starter templates, hardware flashing, serial command macros, ESP32 crash decoding, Flash/ELF memory & partition analysis, sanitized diagnostics export, live topology & I2C address remapping, C++ sketch generation, custom drag-and-drop IoT controller creation & CSV session recording, sensor calibration, hardware calculators, protocol/CRC tools, and structured AI-assisted firmware experiments.
 
 ---
 
@@ -36,7 +36,7 @@ http://localhost:1420/?token=<SESSION_TOKEN>
 - Select the build environment (`env:<name>`) in the topbar—environments are automatically parsed from `platformio.ini`.
 - Click **Save**, **Compile**, or **Flash (`COMx`)**. Build logs appear in the **Build Output** tab.
 - Open the **Memory & Partitions** tab to inspect the visual ESP32 Flash partition layout (`default`, `min_spiffs`, `huge_app`, `no_ota`), validate & save `partitions.csv` (checking 64KB app alignment, 4KB data alignment, overlaps, and flash capacity), and inspect real `.pio/build/<env>/firmware.elf` section sizes and top Flash/RAM symbols.
-- Press **`Ctrl+K`** anytime to open the Command Palette and jump between tabs or launch full-page workspaces.
+- Press **`Ctrl+K`** anytime to open the Command Palette and jump between tabs, launch full-page workspaces, or click **Diag Report** in the topbar to download a secret-sanitized Markdown diagnostics snapshot (tokens and local user paths automatically redacted).
 
 ### 2.3 Electrical Telemetry & Circuit Diagnosis (Right Panel)
 - Displays live Bus Voltage (`V`), Current (`mA`), and Power (`mW`) plus a sparkline when a **Diagnostic Bridge** (INA219/INA226 running `firmware/diagnostic-bridge`) is attached.

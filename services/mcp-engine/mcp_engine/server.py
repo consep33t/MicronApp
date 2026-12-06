@@ -32,6 +32,7 @@ from mcp_engine.context_manager import LocalContextManager
 from mcp_engine.dev_tools import (
     PARTITION_PRESET_CSVS,
     analyze_firmware_memory,
+    build_diagnostics_bundle,
     decode_esp_crash,
     generate_wiring_sketch,
     parse_and_validate_partitions,
@@ -516,6 +517,33 @@ def build_mcp_server(state: EngineState) -> MCPServer:
             )
         return res
 
+    @mcp.tool()
+    def export_diagnostics_bundle(
+        project_path: str = "workspaces/esp32-selftest",
+        env: str | None = None,
+        board_id: str = "esp32-devkit-v1",
+        port: str | None = None,
+    ) -> dict[str, Any]:
+        """Generate a secret-sanitized Markdown diagnostics report for troubleshooting."""
+        serial_tail: list[str] = []
+        if port:
+            serial_tail = list(state.mux.read_serial_log(port, lines=30).get("lines", []))
+        return build_diagnostics_bundle(
+            engine_version="2.9.0",
+            workspace_root=state.config.workspace_root,
+            project_path=project_path,
+            env=env,
+            board_id=board_id,
+            kb=state.kb,
+            devices=state.mux.list_connected_devices(),
+            telemetry=state.mux.read_electrical_telemetry(port),
+            tables=state.lab.list_tables(),
+            calibrations_count=len(state.lab.list_calibrations(limit=100)),
+            rules_count=len(state.lab.list_rules()),
+            macros_count=len(state.lab.list_serial_macros()),
+            serial_tail=serial_tail,
+        )
+
     return mcp
 
 
@@ -573,7 +601,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.8.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.9.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1545,6 +1573,34 @@ def create_app(
                 }
             )
         return res
+
+    @api.post("/api/diagnostics/bundle")
+    async def api_diagnostics_bundle(body: dict[str, Any]) -> dict[str, Any]:
+        proj = str(body.get("project_path", state.active_project or "workspaces/esp32-selftest")).strip()
+        env = str(body.get("env", "")).strip() or None
+        board_id = str(body.get("board_id", "esp32-devkit-v1")).strip()
+        port = str(body.get("port", "")).strip() or None
+        extra_tail = body.get("serial_tail")
+        serial_tail: list[str] = (
+            [str(x) for x in extra_tail]
+            if isinstance(extra_tail, list)
+            else (list(state.mux.read_serial_log(port, lines=30).get("lines", [])) if port else [])
+        )
+        return build_diagnostics_bundle(
+            engine_version="2.9.0",
+            workspace_root=state.config.workspace_root,
+            project_path=proj,
+            env=env,
+            board_id=board_id,
+            kb=state.kb,
+            devices=state.mux.list_connected_devices(),
+            telemetry=state.mux.read_electrical_telemetry(port),
+            tables=state.lab.list_tables(),
+            calibrations_count=len(state.lab.list_calibrations(limit=100)),
+            rules_count=len(state.lab.list_rules()),
+            macros_count=len(state.lab.list_serial_macros()),
+            serial_tail=serial_tail,
+        )
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

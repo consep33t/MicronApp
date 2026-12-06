@@ -2,6 +2,11 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.9.0] - 2026-12-07
+### Added
+- **Secret-Sanitized Diagnostics & Support Bundle Exporter (`dev_tools.py`, `server.py`, `App.tsx`)**: Added `POST /api/diagnostics/bundle`, MCP tool `export_diagnostics_bundle`, topbar **Diag Report** button, and `Ctrl+K` command generating a clean Markdown diagnostics snapshot (runtime, KB inventory, connected ports, bridge status, ELF memory/partition summary, SQLite table counts, sanitized serial tail) with automatic redaction of Bearer tokens, API keys, and local user home paths.
+- **5-Loop QA Audit Report (`docs/qa-reports/v2.9.0-5loop-audit.md`)**: Full regression verification across all 4 routes (`/`, `/controller`, `/topology`, `/lab`), 23 KB JSON specs, 23 automated pytest tests, real PlatformIO firmware compilation, and live visual screenshot checks.
+
 ## [2.8.0] - 2026-12-07
 ### Added
 - **Firmware Starter Template Gallery (`templates_gallery.py`, `BoardProjectManager.tsx`)**: Added 5 compile-ready PlatformIO starter templates (`micronlink-telemetry`, `i2c-bus-scanner-diag`, `esp32-deepsleep-node`, `esp32-pwm-servo-controller`, `esp32-wifi-sta-diag`) with live code preview and one-click project scaffolding (`GET /api/templates`, `POST /api/templates/apply`, MCP tool `scaffold_firmware_template`; `micronlink-telemetry` automatically copies bundled `MicronLink` library and verified via real `pio run` compilation).

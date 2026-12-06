@@ -1197,3 +1197,132 @@ def analyze_firmware_memory(
         "partition_csv": part_csv,
         "partitions": partitions,
     }
+
+
+# ---- Secret-Sanitized Diagnostics & Support Bundle Exporter ----
+
+_SECRET_REDACT_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"Bearer\s+[A-Za-z0-9._\-]{8,}", re.IGNORECASE), "Bearer <REDACTED>"),
+    (re.compile(r"(token\s*[:=]\s*)[A-Za-z0-9._\-]{12,}", re.IGNORECASE), r"\1<REDACTED>"),
+    (re.compile(r"(ghp_|AIza|sk-ant-|sk-)[A-Za-z0-9_\-]{8,}"), "<REDACTED_KEY>"),
+    (re.compile(r"[A-Za-z]:\\Users\\[^\\/\s\"']+"), "<USER_HOME>"),
+    (re.compile(r"/Users/[^/\s\"']+"), "<USER_HOME>"),
+    (re.compile(r"/home/[^/\s\"']+"), "<USER_HOME>"),
+]
+
+
+def sanitize_diagnostic_text(text: str) -> str:
+    """Strip tokens, API keys, and local OS usernames from diagnostic exports."""
+    out = text
+    for pat, repl in _SECRET_REDACT_PATTERNS:
+        out = pat.sub(repl, out)
+    return out
+
+
+def build_diagnostics_bundle(
+    *,
+    engine_version: str,
+    workspace_root: pathlib.Path,
+    project_path: str,
+    env: str | None,
+    board_id: str,
+    kb: KnowledgeBase,
+    devices: list[dict[str, Any]],
+    telemetry: dict[str, Any],
+    tables: list[dict[str, Any]],
+    calibrations_count: int,
+    rules_count: int,
+    macros_count: int,
+    serial_tail: list[str],
+) -> dict[str, Any]:
+    """Build a secret-sanitized Markdown + JSON engineering diagnostics bundle."""
+    import platform
+    import sys
+    from datetime import UTC, datetime
+
+    mem = analyze_firmware_memory(
+        workspace_root=workspace_root,
+        project_path=project_path,
+        env=env,
+    )
+    now_iso = datetime.now(UTC).isoformat()
+    safe_tail = [sanitize_diagnostic_text(line) for line in serial_tail[-30:]]
+    boards_list = kb.list_boards()
+    comps_list = kb.list_components()
+
+    md_lines: list[str] = [
+        f"# micronApp Diagnostics Bundle (`v{engine_version}`)",
+        "",
+        f"- **Generated (UTC)**: `{now_iso}`",
+        f"- **Runtime**: Python `{sys.version.split()[0]}` on `{platform.system()} {platform.release()}`",
+        f"- **Active Project**: `{sanitize_diagnostic_text(project_path)}` (env: `{env or 'auto'}`)",
+        f"- **Target Board**: `{board_id}`",
+        f"- **Knowledge Base**: `{len(boards_list)}` boards, `{len(comps_list)}` components",
+        "",
+        "## Connected Devices",
+    ]
+    if devices:
+        for d in devices:
+            md_lines.append(
+                f"- `{d.get('port')}` — {d.get('detected_board', 'unknown')} "
+                f"(role: `{d.get('role', 'unknown')}`, open: `{d.get('is_open', False)}`)"
+            )
+    else:
+        md_lines.append("- None detected (`0` ports)")
+
+    md_lines.extend(
+        [
+            "",
+            "## Electrical Diagnostic Bridge",
+            f"- Status: `{telemetry.get('status', 'HARDWARE_NOT_CONNECTED')}`",
+        ]
+    )
+    if telemetry.get("status") == "OK":
+        md_lines.append(
+            f"- Bus: `{telemetry.get('bus_v')} V` | Current: `{telemetry.get('current_ma')} mA` "
+            f"| Power: `{telemetry.get('power_mw')} mW`"
+        )
+
+    md_lines.extend(["", "## Firmware ELF & Partition Summary"])
+    md_lines.append(f"- ELF Status: `{mem.get('elf_status', 'UNKNOWN')}`")
+    if mem.get("summary"):
+        s = mem["summary"]
+        md_lines.append(
+            f"- Flash: `{s['flash_kb']} KB` (`{s['flash_pct']}%` of app0) | Static RAM: `{s['ram_kb']} KB`"
+        )
+    part_info = mem.get("partitions") or {}
+    md_lines.append(
+        f"- Partitions (`{mem.get('partition_source', 'unknown')}`): "
+        f"valid=`{part_info.get('valid', False)}`, count=`{len(part_info.get('partitions', []))}`"
+    )
+
+    md_lines.extend(
+        [
+            "",
+            "## Local SQLite State",
+            f"- Calibration Profiles: `{calibrations_count}` | Automation Rules: `{rules_count}` "
+            f"| Serial Macros: `{macros_count}`",
+        ]
+    )
+    for t in tables:
+        md_lines.append(f"- `{t['table']}`: `{t['rows']}` rows")
+
+    md_lines.extend(["", "## Recent Sanitized Serial Tail (last 30 lines)"])
+    if safe_tail:
+        md_lines.append("```text")
+        md_lines.extend(safe_tail)
+        md_lines.append("```")
+    else:
+        md_lines.append("_No buffered serial lines._")
+
+    markdown = sanitize_diagnostic_text("\n".join(md_lines) + "\n")
+    return {
+        "ok": True,
+        "generated_at": now_iso,
+        "engine_version": engine_version,
+        "sanitized": True,
+        "kb_counts": {"boards": len(boards_list), "components": len(comps_list)},
+        "elf_status": mem.get("elf_status"),
+        "partitions_valid": bool(part_info.get("valid", False)),
+        "markdown": markdown,
+    }

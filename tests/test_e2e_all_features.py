@@ -885,3 +885,50 @@ async def test_v280_firmware_template_gallery(tmp_path: pathlib.Path) -> None:
             )
         ).json()
         assert bad["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_v290_diagnostics_bundle_sanitization(tmp_path: pathlib.Path) -> None:
+    proj = tmp_path / "workspaces" / "diag-test"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "main.cpp").write_text("void setup(){}\nvoid loop(){}\n", encoding="utf-8")
+
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "v290.sqlite",
+        port=8798,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8798"
+    ) as client:
+        fake_bearer = f"Bearer {secrets.token_hex(16)}"
+        res = (
+            await client.post(
+                "/api/diagnostics/bundle",
+                json={
+                    "project_path": "workspaces/diag-test",
+                    "env": "esp32-devkit-v1",
+                    "board_id": "esp32-devkit-v1",
+                    "serial_tail": [
+                        f"Auth header: {fake_bearer}",
+                        "Path leak: /home/devuser/secret.txt",
+                        "Normal line: boot_ok=1",
+                    ],
+                },
+                headers=headers,
+            )
+        ).json()
+        assert res["ok"] is True and res["sanitized"] is True
+        assert res["kb_counts"]["boards"] >= 6
+        assert res["kb_counts"]["components"] >= 15
+        md = res["markdown"]
+        assert fake_bearer not in md
+        assert "Bearer <REDACTED>" in md
+        assert "/home/devuser" not in md
+        assert "<USER_HOME>" in md
+        assert "boot_ok=1" in md
