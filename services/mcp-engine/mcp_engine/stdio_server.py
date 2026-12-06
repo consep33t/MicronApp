@@ -30,7 +30,7 @@ def _find_active_daemon() -> tuple[str, str] | None:
     try:
         resp = httpx.get(f"{base}/health", timeout=1.5)
         if resp.status_code == 200:
-            return f"{base}/mcp", token
+            return f"{base}/mcp/", token
     except httpx.HTTPError:
         return None
     return None
@@ -42,7 +42,7 @@ def _run_http_proxy(mcp_url: str, token: str) -> None:
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
     }
-    with httpx.Client(timeout=60.0) as client:
+    with httpx.Client(timeout=60.0, follow_redirects=True) as client:
         for line in sys.stdin:
             payload = line.strip()
             if not payload:

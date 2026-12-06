@@ -2,6 +2,14 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.3.1] - 2026-12-06
+### Fixed (Binary Decomposition Full-App Audit)
+- **MCP `stdio` Proxy (`stdio_server.py`)**: Fixed `/mcp/` trailing slash & enabled `follow_redirects=True` so FastAPI 307 redirects never drop forwarded JSON-RPC responses.
+- **SQLite Read-Only Explorer Hardening (`lab_engine.py`)**: Enforced SQLite read-only URI (`?mode=ro`) + `PRAGMA query_only = ON`, blocked `PRAGMA` write assignments (`=`) and SQL comments (`--`, `/*`), and caught `sqlite3.Error` cleanly without HTTP 500.
+- **Calibration Math & Header Safety (`lab_engine.py`)**: Added `math.isfinite()` validation (`NaN`/`Inf` rejection), structured input checks, and newline sanitization for generated C++ header comments.
+- **File Sandbox & Windows Port Normalization (`server.py`, `config.py`)**: Handled path traversal `PermissionError` cleanly on `/api/file` and accepted case-insensitive `comX` ports in `normalize_windows_port`.
+- **Audit Report & Regression Tests**: Added `test_binary_audit_edge_cases_security_sql_and_calibration` (`17/17 pytest`), real `pio run` C++ compile check for `MicronLink`, and published `docs/qa-reports/binary-full-app-audit.md`.
+
 ## [2.3.0] - 2026-12-06
 ### Fixed & Added
 - **Collision-Free Live Grid Engine (`apps/desktop/src/utils/gridLayout.ts`)**: Fixed widget overlap bug when dragging, resizing, or dropping palette items onto occupied cells; neighboring widgets now shift down automatically in real-time during drag/resize so zero pairs overlap.

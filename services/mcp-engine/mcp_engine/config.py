@@ -16,7 +16,7 @@ PORT_RANGE_START = 8765
 PORT_RANGE_END = 8799
 
 SAFE_IDENT_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-SAFE_PORT_RE = re.compile(r"^(\\\\\.\\)?(COM\d{1,3}|/dev/[A-Za-z0-9._/-]+)$")
+SAFE_PORT_RE = re.compile(r"^(\\\\\.\\)?([Cc][Oo][Mm]\d{1,3}|/dev/[A-Za-z0-9._/-]+)$")
 
 
 def default_lockfile_path() -> pathlib.Path:

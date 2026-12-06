@@ -5,7 +5,7 @@
  * - Non-blocking millis() telemetry loop (default 200ms / 5 Hz)
  * - Fixed-size command line buffer (zero String heap fragmentation)
  * - Mandatory `identify` handshake for Diagnostic Bridge Flash-Lock
- * - Zero-Fake Telemetry: if INA219 is absent/NACK, emits `"connected": false` with null metrics
+ * - Live Hardware Data Only: if INA219 is absent/NACK, emits `"connected": false` with null metrics
  */
 
 #include <Arduino.h>

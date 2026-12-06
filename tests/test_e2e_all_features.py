@@ -315,3 +315,66 @@ async def test_e2e_all_routes_and_features(tmp_path: pathlib.Path) -> None:
             )
         ).json()
         assert term_deny["ok"] is False
+
+
+
+@pytest.mark.asyncio
+async def test_binary_audit_edge_cases_security_sql_and_calibration(tmp_path: pathlib.Path) -> None:
+    from mcp_engine.config import normalize_windows_port
+
+    # Case-insensitive Windows COM port normalization (L3-9b / L3-11a)
+    assert normalize_windows_port("com3") == "COM3"
+    assert normalize_windows_port("com12") == r"\\.\COM12"
+
+    proj = tmp_path / "workspaces" / "edge"
+    (proj / "src").mkdir(parents=True)
+    (proj / "src" / "main.cpp").write_text("void setup(){}\n", encoding="utf-8")
+
+    cfg = EngineConfig(
+        workspace_root=tmp_path,
+        kb_path=KB_ROOT,
+        db_path=tmp_path / "edge.sqlite",
+        port=8792,
+        token=secrets.token_hex(16),
+    )
+    app, _state = create_app(cfg)
+    headers = {"Authorization": f"Bearer {cfg.token}"}
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8792"
+    ) as client:
+        # Path traversal on /api/file must return ok=False without HTTP 500 (L3-9b)
+        trav = await client.get(
+            "/api/file?project_path=workspaces/edge&rel_path=../../../windows/win.ini",
+            headers=headers,
+        )
+        assert trav.status_code == 200 and trav.json()["ok"] is False
+
+        # SQLite strict read-only edge cases (L3-13b)
+        for bad_sql in [
+            "PRAGMA writable_schema = ON",
+            "SELECT 1 -- comment",
+            "SELECT /* block */ 1",
+            "SELECT * FROM nonexistent_table_xyz",
+        ]:
+            r = await client.post("/api/iot/db/query", json={"sql": bad_sql}, headers=headers)
+            assert r.status_code == 200
+            assert r.json()["ok"] is False
+
+        # Calibration malformed / identical / NaN guardrails (L3-14a)
+        for bad_pts in [
+            [{"raw": 10}],
+            [{"raw": 10, "ref": 5}, {"raw": 10, "ref": 9}],
+            [{"raw": "abc", "ref": 1}, {"raw": 2, "ref": 3}],
+        ]:
+            r = await client.post(
+                "/api/calibration/compute",
+                json={
+                    "sensor_name": "99 bad\nname!",
+                    "unit": "V",
+                    "board_id": "esp32-devkit-v1",
+                    "points": bad_pts,
+                },
+                headers=headers,
+            )
+            assert r.status_code == 200 and r.json()["ok"] is False

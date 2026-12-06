@@ -466,7 +466,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.3.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.3.1", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -918,17 +918,25 @@ def create_app(
     async def api_read_file(
         project_path: str = "workspaces/esp32-selftest", rel_path: str = "src/main.cpp"
     ) -> dict[str, Any]:
-        proj = resolve_sandboxed_path(state.config.workspace_root, project_path)
-        target = resolve_sandboxed_path(proj, rel_path)
-        return {"ok": True, "rel_path": rel_path, "content": target.read_text(encoding="utf-8")}
+        try:
+            proj = resolve_sandboxed_path(state.config.workspace_root, project_path)
+            target = resolve_sandboxed_path(proj, rel_path)
+            if not target.is_file():
+                return {"ok": False, "error": f"File not found: {rel_path}"}
+            return {"ok": True, "rel_path": rel_path, "content": target.read_text(encoding="utf-8")}
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc)}
 
     @api.post("/api/file")
     async def api_write_file(body: dict[str, Any]) -> dict[str, Any]:
         project_path = str(body.get("project_path", "workspaces/esp32-selftest"))
         rel_path = str(body.get("rel_path", "src/main.cpp"))
         content = str(body.get("content", ""))
-        proj = resolve_sandboxed_path(state.config.workspace_root, project_path)
-        target = resolve_sandboxed_path(proj, rel_path)
+        try:
+            proj = resolve_sandboxed_path(state.config.workspace_root, project_path)
+            target = resolve_sandboxed_path(proj, rel_path)
+        except PermissionError as exc:
+            return {"ok": False, "error": str(exc)}
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         await state.broadcast_event(

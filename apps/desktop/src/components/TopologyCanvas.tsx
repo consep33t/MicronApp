@@ -625,6 +625,7 @@ export function TopologyCanvas({
               return (
                 <g
                   key={alloc.component_id}
+                  data-topo-module={alloc.component_id}
                   className="topo-node"
                   onClick={() => setSelectedTarget({ kind: 'module', id: alloc.component_id })}
                 >
@@ -712,6 +713,7 @@ export function TopologyCanvas({
                 return (
                   <g
                     key={pinName}
+                    data-topo-pin={pinName}
                     className="topo-node"
                     onClick={(e) => {
                       e.stopPropagation();
