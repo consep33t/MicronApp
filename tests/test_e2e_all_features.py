@@ -268,6 +268,13 @@ async def test_e2e_all_routes_and_features(tmp_path: pathlib.Path) -> None:
             await client.get("/api/enterprise/dashboard?name=default", headers=headers)
         ).json()
         assert dash_load["widgets"][0]["vpin"] == "V0"
+        dash_list = (await client.get("/api/enterprise/dashboards", headers=headers)).json()
+        assert dash_list["ok"] is True and any(d["name"] == "default" for d in dash_list["dashboards"])
+        assert (
+            await client.post(
+                "/api/enterprise/dashboard/delete", json={"name": "nonexistent"}, headers=headers
+            )
+        ).json()["ok"] is True
 
         rule_new = (
             await client.post(

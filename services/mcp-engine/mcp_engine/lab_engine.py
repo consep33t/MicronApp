@@ -718,6 +718,18 @@ inline float calibrate_{safe_ident.lower()}(float raw_value) {{
             return {"ok": True, "name": name, "widgets": None, "updated_at": None}
         return {"ok": True, "name": name, "widgets": json.loads(row[0]), "updated_at": row[1]}
 
+    def list_dashboards(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT name, updated_at FROM enterprise_dashboards ORDER BY updated_at DESC"
+            ).fetchall()
+        return [{"name": r[0], "updated_at": r[1]} for r in rows]
+
+    def delete_dashboard(self, name: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM enterprise_dashboards WHERE name = ?", (name,))
+        return {"ok": True, "deleted": name}
+
 
 def install_micronlink_library(workspace_root: pathlib.Path, project_path: str) -> dict[str, Any]:
     """Copy bundled firmware/libs/MicronLink into <project_path>/lib/MicronLink for PlatformIO."""

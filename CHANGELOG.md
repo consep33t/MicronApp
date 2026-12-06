@@ -2,6 +2,11 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.2.0] - 2026-12-06
+### Added
+- **Real Drag-and-Drop & Resizable 12-Column Controller Canvas (`/controller`)**: Added true pointer drag-to-move (`⋮⋮` handle with live cyan blueprint snap ghost), bottom-right corner resizing (`↘`, `w: 2–12`, `h: 1–4`), HTML5 drag-from-palette onto any grid cell, **Edit Layout / Live Run lock toggle**, per-widget accent color swatches, Duplicate action, collapsible Palette & Inspector rails, and SQLite-persisted multi-dashboard profiles (`GET /api/enterprise/dashboards`, `POST /api/enterprise/dashboard/delete`).
+- **Complete Official Documentation (`README.md` & `docs/USER_GUIDE.md`)**: Rewrote `README.md` and added `docs/USER_GUIDE.md` covering architecture, prerequisites, Windows/macOS/Linux installation, Quick Start, all 4 full-page routes, MCP tools/resources, `MicronLink` C++ Library usage, calibration, Circuit Breaker experiments, and troubleshooting.
+
 ## [2.1.0] - 2026-12-06
 ### Changed & Fixed
 - **Unified Workbench Design System & Typography (`index.html`, `styles.css`)**: Added Google Fonts pairing (`IBM Plex Sans` + `JetBrains Mono` with `tabular-nums` & Monaco ligatures), Golden Ratio (`phi = 1.618`) & Fibonacci spacing scale, custom-styled buttons/inputs/toggles/sliders/data tables, and visual topbar dividers.

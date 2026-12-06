@@ -1,136 +1,237 @@
-# micronApp — Open-Source AI IoT Desktop IDE (MCP-Native)
+# micronApp — Open-Source AI IoT Desktop IDE & Hardware Workbench
 
-**micronApp** is an open-source, standalone Desktop IDE for **ESP32** (ESP32, ESP32-C3, ESP32-S3) and **Arduino** development built with **Model Context Protocol (MCP)** at its core. It connects seamlessly to external CLI agents (`agy`, Claude Code, Codex) and includes a built-in streaming AI Chat, Single-Owner Serial Multiplexer (zero Windows `Access Denied` port conflicts), 100% offline Monaco Editor, Interactive SVG Pinout Inspector, Electrical Safety Guardrails, and Hardware Diagnostic Bridge support.
+[![CI](https://github.com/consep33t/MicronApp/actions/workflows/ci.yml/badge.svg)](https://github.com/consep33t/MicronApp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/consep33t/MicronApp)](https://github.com/consep33t/MicronApp/releases)
 
----
+**micronApp** is a local-first, open-source Desktop IDE and hardware workbench for **ESP32** and **Arduino** development. It combines a Monaco C++ editor, PlatformIO build/flash pipeline, single-owner Windows/Linux/macOS Serial Multiplexer, electrical safety validation backed by datasheet JSON files, a full-page interactive hardware topology viewer, a custom drag-and-drop IoT controller dashboard, local MQTT/Blynk/SQLite tooling, sensor calibration, and native **Model Context Protocol (MCP)** integration for external AI coding agents (`agy`, Claude Code, and Codex).
 
-## Key Features
-
-- **Single-Owner Serial Multiplexer (Anti-Port Busy)**: Desktop Serial Monitor and MCP AI Agents share the same physical COM port simultaneously. Calling `flash_firmware` automatically pauses the UI stream (`PORT_PAUSED_FOR_FLASH`), releases DTR/RTS cleanly, flashes via PlatformIO/esptool, and resumes (`PORT_RESUMED`).
-- **Multi-Board Hot-Plug & Exact Chip Auto-Detection**: Auto-polls USB ports, identifies USB VID/PID (`CP2102`, `CH340`, `FTDI`, `Espressif Native USB 0x303A:0x1001`, `Arduino`), and probes exact ESP32 silicon model, revision, crystal, MAC, and flash size via `esptool`.
-- **Multi-Serial Split Monitor & 18 Standard Baudrates**: Monitor two MCUs side-by-side (`Single View` or `Split Dual-COM`) with full baudrate support (`300` to `2000000`, including `74880` for ESP ROM boot logs) and a real-time **Serial Plotter**.
-- **Interactive SVG Pinout Inspector & 7 Electrical Safety Guardrails**: Verified local Knowledge Base JSON (`esp32-devkit-v1`, `esp32-c3-supermini`, `esp32-s3-devkitc-1`, `arduino-uno-r3`, and common sensors/actuators) blocks 5V-to-3.3V hazards, output on `INPUT_ONLY` pins, strapping conflicts, `ADC2 + WiFi` conflicts, I2C address collisions, and USB overcurrent budgets.
-- **Zero-Setup AI Agent Chat & Local Context Manager**: Built-in SSE streaming chat (`agy`, `claude`, `codex`) that automatically injects active boards, project state, serial tail, custom rules, and local MCP credentials from SQLite WAL cache — no manual prompt setup needed.
-- **Full Microcontroller Toolchain UI**:
-  - **100% Offline Monaco Editor** + **Side-by-Side Diff Preview** (`Apply to Editor` / `Close Diff`)
-  - **Customizable Resizable Grid Layout** (drag splitters, `Expand Console`, `Hide/Show Sidebars`, persisted in `localStorage`)
-  - **Library Manager** (live PlatformIO Registry search + SQLite offline cache + 1-click Install + Custom Library Scaffolder)
-  - **Board & Project Manager** (create projects, search 1,000+ PlatformIO boards, `Clean` / `Build FS` / `Upload FS`, **OTA WiFi Flash**, and **ESP32 4MB Partition Table Editor**)
-  - **Hardware Diagnostic Bridge (`firmware/diagnostic-bridge/`)**: INA219 NDJSON v1.1 power telemetry with mandatory `identify` handshake (**Bridge Flash-Lock** prevents accidentally overwriting your diagnostic bridge) and strict **Zero-Fake Telemetry** (`HARDWARE_NOT_CONNECTED` when detached).
+> For detailed step-by-step instructions on every workspace and feature, see the **[Complete User Guide](docs/USER_GUIDE.md)**.
 
 ---
 
-## Architecture
+## Table of Contents
 
-```text
-micronApp/
-├── apps/desktop/                 # React 18 + TypeScript + Offline Monaco + Tauri v2 Rust shell
-├── services/mcp-engine/          # Python FastAPI + MCPServer (/mcp) + stdio Thin Proxy + Serial Multiplexer
-├── firmware/
-│   ├── diagnostic-bridge/        # C++ PlatformIO firmware (INA219 + NDJSON v1.1 + identify flash-lock)
-│   └── templates/                # ESP32 Unified Namespace MQTT + RAM Ring Buffer/LittleFS offline cache
-├── knowledge-base/
-│   ├── schemas/                  # Draft 2020-12 JSON Schemas (provenance required)
-│   ├── boards/                   # Verified MCU board pinouts (ESP32, ESP32-C3, ESP32-S3, Arduino Uno)
-│   ├── components/               # Verified sensor & actuator specs (INA219, INA226, BME280, DHT11, etc.)
-│   └── diagnostics/              # USB VID/PID registry & deterministic error pattern catalog
-├── scripts/                      # Portable startup helper scripts
-├── tests/                        # Layer 1 automated QA suite (QA-01..QA-08) & Knowledge Base validator
-└── docs/                         # Architecture, MCP spec, Electrical Diagnostics, IoT Stack, & QA reports
+1. [Architecture Overview](#architecture-overview)
+2. [Core Workspaces (Multi-Tab Full-Page Routes)](#core-workspaces-multi-tab-full-page-routes)
+3. [Supported Hardware Knowledge Base](#supported-hardware-knowledge-base)
+4. [Prerequisites](#prerequisites)
+5. [Installation](#installation)
+6. [Quick Start](#quick-start)
+7. [Connecting AI CLI Agents (MCP)](#connecting-ai-cli-agents-mcp)
+8. [MicronLink C++ Library](#micronlink-c-library)
+9. [Electrical Safety & Hardware Honesty Rules](#electrical-safety--hardware-honesty-rules)
+10. [Testing & Verification](#testing--verification)
+11. [Project Structure](#project-structure)
+12. [Contributing & License](#contributing--license)
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    UI["Desktop UI / Browser Tabs\n(/ , /controller , /topology , /lab)"] <-->|"HTTP + WS (Bearer Token, 127.0.0.1)"| Engine["Python Core Engine\n(FastAPI + MCPServer /mcp)"]
+    CLI["AI CLI Agents\n(agy / Claude Code / Codex)"] <-->|"MCP Streamable HTTP / stdio Proxy"| Engine
+    Engine <--> Mux["Single-Owner Serial Multiplexer\n(Auto-release COM on flash)"]
+    Engine <--> PIO["PlatformIO & esptool Wrapper\n(shell=False, sandboxed)"]
+    Engine <--> DB["SQLite WAL Cache\n(Telemetry, Rules, Dashboards, Calibration)"]
+    Engine <--> KB["Verified JSON Knowledge Base\n(6 Boards, 7 Components, Safety Rules)"]
+    Mux <--> MCU["Target MCUs\n(ESP32 / ESP32-C3 / S3 / C6 / Arduino)"]
+    Mux <--> Bridge["Optional Diagnostic Bridge\n(INA219 / INA226 NDJSON v1.1)"]
+```
+
+- **Localhost Security**: The backend binds strictly to `127.0.0.1`, validates `Host` and `Origin` headers, and requires a per-session `Authorization: Bearer <token>` generated at startup in `%LOCALAPPDATA%\micronApp\engine.lock.json` (Windows) or `~/.local/share/micronApp/engine.lock.json` (Linux/macOS).
+- **Single-Owner Serial Multiplexer**: Prevents Windows `Access is denied` (`COMx`) lock collisions by automatically pausing active serial monitors before `pio run -t upload` or `esptool` chip probing, then resuming the stream afterward.
+- **No Simulated Telemetry**: If an INA219/INA226 Diagnostic Bridge is not physically connected, electrical telemetry explicitly reports `HARDWARE_NOT_CONNECTED` rather than fabricated readings.
+
+---
+
+## Core Workspaces (Multi-Tab Full-Page Routes)
+
+The IDE provides four full-screen browser workspaces accessible from the top navigation bar (opens in a dedicated browser tab with your session token preserved):
+
+| Route | Workspace | Purpose |
+| :--- | :--- | :--- |
+| `/?token=...` | **Main IDE** | Offline Monaco C++ Editor (`JetBrains Mono`), Project/File Explorer, Multi-Board Serial Monitor & Plotter, PlatformIO Compile/Flash, Library & Partition Manager, AI Agent Chat & Sandboxed Terminal, and Electrical Telemetry + Circuit Diagnosis. |
+| `/controller?token=...` | **MicronLink Controller** | Full-page custom IoT dashboard builder with **12-column free-placement Drag-and-Drop**, **corner resizing (`↘`)**, **Edit Layout / Live Run lock toggle**, 10 widget types (Toggle, Push Button, PWM Slider, Arc Gauge, Numeric Stat, Status LED, RGB Picker, Motor D-Pad, Signal Chart, Mini Console), Calibration Profile binding, SQLite-persisted **Automation Rules (`IF/THEN`)**, multiple named dashboards, and JSON Export/Import. |
+| `/topology?token=...` | **Live Hardware Topology** | Full-page interactive circuit, pinout, power, and data-flow schematic. Toggle verified modules from the Knowledge Base to generate color-coded wiring (VCC, Common GND, shared I2C buses, GPIO), live datasheet peak current budget (`mA / 500 mA USB`), electrical hazard alerts, active firmware pin states (`HIGH`/`LOW`), and inline 2-point sensor calibration. |
+| `/lab?token=...` | **IoT Stack & Calibration Lab** | Split workspace containing the **Local MQTT Hub**, secret-safe **Blynk IoT C++ Generator**, **SQLite & TimescaleDB DDL Generator + Read-Only SQL Explorer + CSV Exporter**, **Multi-Point Linear Sensor Calibration Lab** (with regression plot & `include/calibration_*.h` export), and **AI Trial & Error Experiment Lab** (with a 3-attempt Circuit Breaker). |
+
+---
+
+## Supported Hardware Knowledge Base
+
+All board pinouts, voltage limits, strapping pin warnings, and component power ratings are stored in schema-validated JSON files under [`knowledge-base/`](knowledge-base/) with official datasheet provenance:
+
+### Boards (`knowledge-base/boards/`)
+| Board ID | MCU | Logic Voltage | Notes |
+| :--- | :--- | :--- | :--- |
+| `esp32-devkit-v1` | ESP32-D0WD-V3 | 3.3V | Dual-core, WiFi/BT, ADC2+WiFi conflict rules, strapping pin guards |
+| `esp32-c3-supermini` | ESP32-C3 (RISC-V) | 3.3V | Native USB-JTAG/Serial (`0x303A:0x1001`), compact GPIO map |
+| `esp32-s3-devkitc-1` | ESP32-S3 | 3.3V | Native USB OTG, octal SPI/PSRAM pin guards |
+| `esp32-c6-devkitc-1` | ESP32-C6 (RISC-V) | 3.3V | WiFi 6 + Thread/Zigbee (802.15.4) |
+| `arduino-uno-r3` | ATmega328P | 5.0V | Classic AVR 5V logic profile |
+| `arduino-mega-2560` | ATmega2560 | 5.0V | Extended GPIO, 4x Hardware UART |
+
+### Components (`knowledge-base/components/`)
+`bme280`, `dht11`, `hc-sr04`, `ina219`, `ina226`, `relay-module-5v`, `ssd1306-oled`
+
+---
+
+## Prerequisites
+
+- **Python 3.12+** and **[uv](https://docs.astral.sh/uv/)** (recommended for Python virtual environment & dependency sync)
+- **Node.js 20+** and **npm 10+** (for the React + TypeScript + Vite UI)
+- **Git**
+- *(Optional, for native desktop binary)* **Rust / Cargo** (Tauri v2 shell in `apps/desktop/src-tauri/`)
+- *(Optional, for hardware flashing)* USB-UART drivers (CP210x / CH340 / Espressif Native USB)
+
+---
+
+## Installation
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/consep33t/MicronApp.git
+cd MicronApp
+```
+
+### 2. Install Python Backend (`services/mcp-engine`)
+
+```bash
+cd services/mcp-engine
+uv sync --python 3.12
+uv pip install --python .venv/bin/python -e . --no-deps
+```
+
+*(On Windows PowerShell, replace `.venv/bin/python` with `.venv\Scripts\python.exe`.)*
+
+### 3. Install Desktop UI Dependencies (`apps/desktop`)
+
+```bash
+cd ../../apps/desktop
+npm ci
 ```
 
 ---
 
-## Quick Start (Windows / Cross-Platform)
-
-### Prerequisites
-- **Python 3.11+** & **[`uv`](https://docs.astral.sh/uv/)**
-- **Node.js 20+** & **npm**
-- *(Optional, for native `.exe`/`.msi` Tauri desktop packaging)* **Rust (`rustup` / `cargo`)**
-- *(Windows USB Drivers)* Install **Silicon Labs CP210x** or **WCH CH340** driver if your ESP32/Arduino uses an external USB-UART bridge. Native USB boards (`ESP32-C3` / `ESP32-S3`) work out of the box on Windows 10/11.
+## Quick Start
 
 ### Option A: One-Command Launch (Windows PowerShell)
+
+From the repository root:
+
 ```powershell
 .\scripts\start-micronapp.ps1
 ```
-This script bootstraps `.venv` via `uv`, installs frontend dependencies if needed, starts the local MCP Engine (`127.0.0.1:8765`) + Desktop UI (`http://localhost:1420`), and opens your browser with the active session token automatically.
 
-### Option B: Manual Setup
-1. **Install Python MCP Engine & PlatformIO CLI**:
-   ```powershell
-   cd services/mcp-engine
-   uv sync --python 3.12
-   uv pip install --python .venv/Scripts/python.exe -e . --no-deps
-   ```
-2. **Start the Core MCP Engine**:
-   ```powershell
-   .venv/Scripts/python.exe -m mcp_engine.server --workspace ../.. --port 8765
-   ```
-   The engine generates a 256-bit session token and writes runtime discovery info to `%LOCALAPPDATA%\micronApp\engine.lock.json` (or `~/.micronApp/engine.lock.json`).
-3. **Install & Start the Desktop UI**:
-   ```powershell
-   cd apps/desktop
-   npm install
-   npm run dev
-   ```
-4. **Open in Browser**:
-   Read `token` from `engine.lock.json` and open:
-   ```text
-   http://localhost:1420/?token=<your-session-token>
-   ```
+This starts the local Python MCP Engine on `127.0.0.1:8765`, reads the generated session token from `engine.lock.json`, starts the Vite UI on `http://localhost:1420`, and prints the authenticated URL.
+
+### Option B: Manual Two-Terminal Launch (Windows / macOS / Linux)
+
+**Terminal 1 — Start Python Core MCP Engine:**
+```bash
+# Windows PowerShell
+.\services\mcp-engine\.venv\Scripts\python.exe -m mcp_engine.server --workspace . --port 8765
+
+# macOS / Linux
+./services/mcp-engine/.venv/bin/python -m mcp_engine.server --workspace . --port 8765
+```
+
+**Terminal 2 — Start Desktop UI:**
+```bash
+cd apps/desktop
+npm run dev
+```
+
+Read your session token from `%LOCALAPPDATA%\micronApp\engine.lock.json` (Windows) or `~/.local/share/micronApp/engine.lock.json` (Linux/macOS), then open:
+
+```text
+http://localhost:1420/?token=<YOUR_SESSION_TOKEN>
+```
 
 ---
 
-## Connecting External AI Agents (`agy`, Claude Code, Codex)
+## Connecting AI CLI Agents (MCP)
 
-Copy `.mcp.json.example` to `.mcp.json` (ignored by git) and adjust the Python path for your OS:
+micronApp exposes a standard **MCP Streamable HTTP** endpoint at `http://127.0.0.1:8765/mcp` and a lightweight `stdio` proxy (`python -m mcp_engine.stdio_server`) for clients that require stdio transport.
+
+### Example `.mcp.json` (Local — Do Not Commit Tokens)
 
 ```json
 {
   "mcpServers": {
-    "micron-app": {
-      "command": "${workspaceFolder}/services/mcp-engine/.venv/Scripts/python.exe",
-      "args": [
-        "-m",
-        "mcp_engine.stdio_server",
-        "--workspace",
-        "${workspaceFolder}"
-      ],
-      "env": {
-        "MICRON_KB_PATH": "${workspaceFolder}/knowledge-base"
-      }
+    "micronApp": {
+      "command": "services/mcp-engine/.venv/Scripts/python.exe",
+      "args": ["-m", "mcp_engine.stdio_server"]
     }
   }
 }
 ```
 
-`mcp_engine.stdio_server` acts as a **Thin Proxy**: if the Desktop GUI engine is running, it forwards all JSON-RPC calls over authenticated local HTTP to the active daemon (zero COM port conflicts); if headless, it runs as the single-owner daemon automatically.
+### Registered MCP Tools & Resources
+
+- **Resources**: `iot://ports`, `iot://project/status`, `iot://serial/{port}/tail`, `iot://telemetry/power`, `iot://kb/boards`, `iot://kb/components`, `iot://context/local`
+- **Tools**: `list_connected_devices`, `detect_esp_chip`, `compile_firmware`, `flash_firmware`, `open_serial`, `close_serial`, `send_serial_command`, `reset_board`, `read_electrical_telemetry`, `diagnose_circuit`, `recommend_components_and_pins`, `validate_wiring_plan`, `create_project`, `install_micronlink_lib`, `configure_mqtt_hub`, `mqtt_publish`, `mqtt_read_messages`, `generate_blynk_template`, `generate_iot_db_schema_tool`, `query_local_telemetry_db`, `compute_sensor_calibration`, `create_experiment_run`, `record_experiment_iteration`
 
 ---
 
-## Security & Electrical Safety Model
+## MicronLink C++ Library
 
-- **Local-Only Auth**: Binds strictly to `127.0.0.1`, enforces `Authorization: Bearer <session_token>`, validates `Host` and `Origin` headers (blocking DNS rebinding & CSWSH), and executes all CLI tools with `subprocess(..., shell=False)`.
-- **Zero-Fake Telemetry**: If no Diagnostic Bridge / INA219 is attached, both UI and MCP return `HARDWARE_NOT_CONNECTED` or `SENSOR_DISCONNECTED`.
-- **Diagnostic Bridge Flash-Lock**: `flash_firmware` refuses to overwrite any port responding with `"role": "diagnostic_bridge"` unless explicitly confirmed.
+micronApp includes an installable C++ library at [`firmware/libs/MicronLink/`](firmware/libs/MicronLink/) compatible with PlatformIO and Arduino. Click **Install MicronLink C++ Lib** inside `/controller` or `/topology` (or call `install_micronlink_lib` via MCP) to copy it into `<project>/lib/MicronLink/`.
+
+```cpp
+#include <Arduino.h>
+#include <MicronLink.h>
+
+void onLedCommand(uint8_t vpin, const char* value) {
+  int state = atoi(value);
+  digitalWrite(2, state ? HIGH : LOW);
+  MicronLink.reportPinState(2, "OUT", state ? 1 : 0);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(2, OUTPUT);
+  MicronLink.begin("esp32-node-1", Serial);
+  MicronLink.onVirtualPin(0, onLedCommand);
+  MicronLink.setCalibration(1, 0.000806f, 0.0f);
+}
+
+void loop() {
+  MicronLink.loop();
+}
+```
 
 ---
 
-## Running Automated Tests
+## Electrical Safety & Hardware Honesty Rules
 
-```powershell
-# 1. Knowledge Base JSON Schema validation
-services\mcp-engine\.venv\Scripts\python.exe tests\validate_knowledge_base.py
+- **Voltage & Pin Validation**: Validates 3.3V vs 5V logic levels, input-only pins (`GPIO34–39` on ESP32), strapping pins, ADC2 + WiFi conflicts, I2C address collisions, inductive load flyback protection, Common GND, and total current budget against USB supply limits.
+- **Diagnostic Bridge Flash-Lock**: `flash_firmware` refuses to overwrite a COM port identified as a `diagnostic_bridge` via the `identify` handshake unless explicitly overridden.
+- **Sandboxed Subprocesses & SQL**: All CLI executions (`pio`, `esptool`) use `subprocess` with `shell=False` and list arguments; the SQLite Explorer strictly enforces read-only `SELECT`/`PRAGMA` queries.
+- **Circuit Breaker**: Automated trial-and-error experiment runs automatically trip (`CIRCUIT_BREAKER_TRIPPED`) after 3 consecutive failed iterations so users can inspect logs before retrying.
 
-# 2. Backend linter, type-checker, and full QA suite (QA-01..QA-08)
-cd services\mcp-engine
-.venv\Scripts\ruff.exe check mcp_engine ..\..\tests
-.venv\Scripts\mypy.exe mcp_engine
-$env:PYTHONPATH = "..\..;."
-.venv\Scripts\python.exe -m pytest -v ..\..\tests
+---
 
-# 3. Desktop UI typecheck, lint, and production build
-cd ..\..\apps\desktop
+## Testing & Verification
+
+Run the full automated verification suite locally (matches [`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+
+```bash
+# 1. Validate all 15 Knowledge Base JSON files against schemas
+services/mcp-engine/.venv/bin/python tests/validate_knowledge_base.py
+
+# 2. Backend Lint, Typecheck & Unit/E2E Tests (16 tests)
+cd services/mcp-engine
+.venv/bin/ruff check mcp_engine ../../tests
+.venv/bin/mypy mcp_engine
+PYTHONPATH=../..:. .venv/bin/python -m pytest -v ../../tests
+
+# 3. Desktop UI Typecheck, Lint & Production Build
+cd ../../apps/desktop
 npm run typecheck
 npm run lint
 npm run build
@@ -138,6 +239,28 @@ npm run build
 
 ---
 
-## License
+## Project Structure
 
-Released under the **MIT License**. See [LICENSE](LICENSE) for details.
+```text
+micronApp/
+├── .github/workflows/ci.yml        # Automated CI (KB + Python + Desktop UI)
+├── apps/desktop/                   # React + TypeScript + Vite + Monaco + Tauri v2 shell
+│   └── src/components/             # IDE, Controller (/controller), Topology (/topology), Lab (/lab)
+├── docs/                           # Architecture specs, User Guide, QA reports
+├── firmware/
+│   ├── diagnostic-bridge/          # INA219/INA226 NDJSON v1.1 hardware bridge firmware
+│   ├── libs/MicronLink/            # Installable PlatformIO/Arduino C++ library
+│   └── templates/                  # ESP32/Arduino firmware templates
+├── knowledge-base/                 # Schema-validated boards, components & diagnostics JSON
+├── scripts/                        # Local launcher scripts
+├── services/mcp-engine/            # FastAPI + MCPServer + Serial Mux + Lab/SQLite Engine
+└── tests/                          # Layer 1 CI, virtual serial & E2E HTTP integration tests
+```
+
+---
+
+## Contributing & License
+
+Contributions (new board JSON profiles, sensor definitions, widgets, bug fixes) are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and ensure all Knowledge Base additions include verified datasheet provenance and pass `tests/validate_knowledge_base.py`.
+
+Licensed under the **[MIT License](LICENSE)** — Copyright © 2026 Consep33t.

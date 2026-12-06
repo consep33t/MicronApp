@@ -466,7 +466,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="2.1.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.2.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1255,6 +1255,10 @@ def create_app(
                 await state.mux.send_serial_command(rule["action_target"], rule["action_payload"], True)
         return {"ok": True, "metric": metric, "value": value, "triggered": triggered}
 
+    @api.get("/api/enterprise/dashboards")
+    async def api_enterprise_dashboards_list() -> dict[str, Any]:
+        return {"ok": True, "dashboards": state.lab.list_dashboards()}
+
     @api.get("/api/enterprise/dashboard")
     async def api_enterprise_dashboard_load(name: str = "default") -> dict[str, Any]:
         return state.lab.load_dashboard(name=name)
@@ -1265,6 +1269,10 @@ def create_app(
             name=str(body.get("name", "default")),
             widgets=list(body.get("widgets", [])),
         )
+
+    @api.post("/api/enterprise/dashboard/delete")
+    async def api_enterprise_dashboard_delete(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.delete_dashboard(name=str(body.get("name", "")).strip())
 
     @api.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:

@@ -1402,6 +1402,7 @@ pre {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 /* Widget Palette Tiles */
@@ -1705,4 +1706,141 @@ select:focus-visible,
 a:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
+}
+
+
+/* ==========================================================================
+   Real 12-Column Free-Placement Drag-and-Drop & Resizable Controller Grid
+   ========================================================================== */
+
+.ctrl-canvas-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 112px;
+  gap: 12px;
+  min-height: 680px;
+  padding-bottom: 120px;
+}
+
+.ctrl-canvas-grid.is-editing {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.06) 1px, transparent 1px);
+  background-size: calc((100% + 12px) / 12) 124px;
+}
+
+.ctrl-drop-ghost {
+  border: 2px dashed #38bdf8;
+  background: rgba(56, 189, 248, 0.12);
+  border-radius: 10px;
+  pointer-events: none;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #7dd3fc;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ctrl-card-free {
+  position: relative;
+  background: #0f172a;
+  border: 1px solid #22314d;
+  border-top: 3px solid var(--card-accent, #38bdf8);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  user-select: none;
+  transition: box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.ctrl-card-free:hover {
+  border-color: #3b527a;
+}
+
+.ctrl-card-free.is-selected {
+  border-color: var(--card-accent, #38bdf8);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.24);
+  z-index: 3;
+}
+
+.ctrl-card-free.is-dragging {
+  opacity: 0.65;
+  z-index: 6;
+}
+
+.ctrl-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  color: #64748b;
+  cursor: grab;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.ctrl-drag-handle:hover {
+  background: #1b2840;
+  color: #e2e8f0;
+}
+
+.ctrl-drag-handle:active {
+  cursor: grabbing;
+}
+
+.ctrl-resize-handle {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 20px;
+  height: 20px;
+  cursor: nwse-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  border-radius: 4px;
+  font-size: 11px;
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.ctrl-resize-handle:hover {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.18);
+}
+
+.ctrl-size-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #64748b;
+}
+
+.ctrl-card-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.mode-pill-edit {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.48);
+}
+
+.mode-pill-live {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.48);
 }
