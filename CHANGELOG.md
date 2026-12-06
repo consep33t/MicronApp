@@ -2,6 +2,13 @@
 
 All notable changes to **micronApp** are documented in this file.
 
+## [2.0.0] - 2026-12-06
+### Added
+- **Installable `MicronLink` C++ Library (`firmware/libs/MicronLink/`)**: PlatformIO/Arduino compatible zero-cloud library (`library.json`, `MicronLink.h/.cpp`, `BasicTelemetry.ino`) supporting Hybrid Serial NDJSON + MQTT Virtual Pins (`V0..V31`), Live GPIO Pin State reporting, Linear Calibration, and Offline Ring Buffer, with one-click installer (`POST /api/libs/install-micronlink` + MCP tool `install_micronlink_lib`).
+- **Real-Time Interactive Topology & Data-Flow Canvas (`TopologyCanvas.tsx`)**: Visual live schema of Power/Diagnostic Bridge, Sensor Calibration overlays (`R²`), Active MCU & clickable live GPIO pins (`HIGH`/`LOW`), Serial Mux, Local MQTT Hub, and SQLite WAL with animated data-flow paths.
+- **MicronLink Enterprise Controller (`EnterpriseController.tsx`)**: Unlimited zero-cloud IoT dashboard builder (`switch`, `slider`, `gauge`, `rgb`, `joystick`, `chart`), SQLite-persisted **Automation Rule Engine** (`IF metric op threshold THEN mqtt_publish / serial_cmd / alert`), Multi-Device Fleet Switcher, Dashboard JSON Export/Import, and Markdown Snapshot Report Exporter.
+- **Usability & Accessibility Polish (`Ctrl+K` Command Palette)**: Instant keyboard navigation (`Ctrl+K` / `Escape`), `min-height: 26px` tap targets, `:focus-visible` focus rings, ARIA labels, and verified 10-Lap Audit Report (`docs/qa-reports/autonomous-10-lap-audit.md`).
+
 ## [1.2.0] - 2026-12-06
 ### Added
 - **IoT Stack Studio (`IotStackStudio.tsx` & `lab_engine.py`)**: Interactive **MQTT Hub** (publish/inspect), secret-safe **Blynk IoT** Virtual Pin (`V0..V127`) C++ generator (`include/blynk_config.h` + `include/blynk_module.hpp`), and **Local SQLite & TimescaleDB Explorer** (DDL generator, read-only SQL runner, table row counts, CSV export).

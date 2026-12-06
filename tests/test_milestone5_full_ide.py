@@ -220,3 +220,54 @@ async def test_v120_blynk_db_calibration_and_experiment_circuit_breaker(
     )
     assert blocked["ok"] is False
     assert blocked["status"] == "CIRCUIT_BREAKER_TRIPPED"
+
+
+
+@pytest.mark.asyncio
+async def test_v200_micronlink_lib_installer_rules_and_dashboard(tmp_path: pathlib.Path) -> None:
+    from mcp_engine.cli_wrapper import LocalSqliteCache
+    from mcp_engine.lab_engine import LabStorage, install_micronlink_library
+
+    # 1. Verify MicronLink C++ library installer against real repo library
+    repo_root = pathlib.Path(__file__).resolve().parents[1]
+    ws_mock = tmp_path / "ws"
+    (ws_mock / "firmware" / "libs").mkdir(parents=True)
+    import shutil
+
+    shutil.copytree(
+        repo_root / "firmware" / "libs" / "MicronLink",
+        ws_mock / "firmware" / "libs" / "MicronLink",
+    )
+    proj_dir = ws_mock / "workspaces" / "demo"
+    proj_dir.mkdir(parents=True)
+
+    inst = install_micronlink_library(ws_mock, "workspaces/demo")
+    assert inst["ok"] is True
+    assert "lib/MicronLink/src/MicronLink.h" in inst["files"]
+    assert "lib/MicronLink/library.json" in inst["files"]
+
+    # 2. Automation Rule Engine & Dashboard Persistence
+    cache = LocalSqliteCache(tmp_path / "v200.sqlite")
+    lab = LabStorage(cache)
+    rule = lab.create_rule(
+        name="Overheat Guard",
+        metric="V2",
+        operator=">",
+        threshold=40.0,
+        action_type="mqtt_publish",
+        action_target="iot/micronlink/node/V0",
+        action_payload="1",
+    )
+    assert rule["ok"] is True
+    assert lab.evaluate_rules("V2", 30.0) == []
+    fired = lab.evaluate_rules("V2", 42.5)
+    assert len(fired) == 1
+    assert lab.list_rules()[0]["triggered_count"] == 1
+
+    with pytest.raises(ValueError, match="operator"):
+        lab.create_rule("Bad", "V2", "!=", 1.0, "alert", "a", "b")
+
+    saved = lab.save_dashboard("default", [{"id": "w1", "kind": "switch", "vpin": "V0"}])
+    assert saved["ok"] is True and saved["widget_count"] == 1
+    loaded = lab.load_dashboard("default")
+    assert loaded["widgets"][0]["vpin"] == "V0"

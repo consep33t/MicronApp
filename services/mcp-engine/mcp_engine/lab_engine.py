@@ -8,6 +8,7 @@ import json
 import math
 import pathlib
 import re
+import shutil
 import sqlite3
 from datetime import UTC, datetime
 from typing import Any
@@ -155,6 +156,8 @@ class LabStorage:
         "calibration_profiles",
         "experiment_runs",
         "experiment_iterations",
+        "automation_rules",
+        "enterprise_dashboards",
     }
 
     TABLE_COUNT_SQL: dict[str, str] = {
@@ -166,6 +169,8 @@ class LabStorage:
         "calibration_profiles": "SELECT COUNT(*) FROM calibration_profiles",
         "experiment_runs": "SELECT COUNT(*) FROM experiment_runs",
         "experiment_iterations": "SELECT COUNT(*) FROM experiment_iterations",
+        "automation_rules": "SELECT COUNT(*) FROM automation_rules",
+        "enterprise_dashboards": "SELECT COUNT(*) FROM enterprise_dashboards",
     }
     TABLE_EXPORT_SQL: dict[str, str] = {
         "devices": "SELECT * FROM devices LIMIT ?",
@@ -176,6 +181,8 @@ class LabStorage:
         "calibration_profiles": "SELECT * FROM calibration_profiles LIMIT ?",
         "experiment_runs": "SELECT * FROM experiment_runs LIMIT ?",
         "experiment_iterations": "SELECT * FROM experiment_iterations LIMIT ?",
+        "automation_rules": "SELECT * FROM automation_rules LIMIT ?",
+        "enterprise_dashboards": "SELECT * FROM enterprise_dashboards LIMIT ?",
     }
 
     def __init__(self, cache: LocalSqliteCache) -> None:
@@ -227,6 +234,24 @@ class LabStorage:
                     notes TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (run_id) REFERENCES experiment_runs(id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS automation_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    metric TEXT NOT NULL,
+                    operator TEXT NOT NULL,
+                    threshold REAL NOT NULL,
+                    action_type TEXT NOT NULL,
+                    action_target TEXT NOT NULL,
+                    action_payload TEXT NOT NULL,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    triggered_count INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS enterprise_dashboards (
+                    name TEXT PRIMARY KEY,
+                    widgets_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
                 );
                 """
             )
@@ -580,3 +605,142 @@ inline float calibrate_{safe_ident.lower()}(float raw_value) {{
                     }
                 )
             return out
+
+
+    # ---------------- Automation Rule Engine (MicronLink Enterprise) ----------------
+    def create_rule(
+        self,
+        name: str,
+        metric: str,
+        operator: str,
+        threshold: float,
+        action_type: str,
+        action_target: str,
+        action_payload: str,
+    ) -> dict[str, Any]:
+        if operator not in {">", ">=", "<", "<=", "=="}:
+            raise ValueError(f"Unsupported rule operator: {operator!r}")
+        if action_type not in {"mqtt_publish", "serial_cmd", "alert"}:
+            raise ValueError(f"Unsupported action_type: {action_type!r}")
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO automation_rules(
+                    name, metric, operator, threshold,
+                    action_type, action_target, action_payload, enabled, triggered_count, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?)
+                """,
+                (name, metric, operator, float(threshold), action_type, action_target, action_payload, now),
+            )
+            rule_id = int(cur.lastrowid or 0)
+        return {"ok": True, "id": rule_id, "name": name, "created_at": now}
+
+    def list_rules(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, name, metric, operator, threshold,
+                       action_type, action_target, action_payload, enabled, triggered_count, created_at
+                FROM automation_rules ORDER BY id DESC
+                """
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "name": r[1],
+                "metric": r[2],
+                "operator": r[3],
+                "threshold": r[4],
+                "action_type": r[5],
+                "action_target": r[6],
+                "action_payload": r[7],
+                "enabled": bool(r[8]),
+                "triggered_count": r[9],
+                "created_at": r[10],
+            }
+            for r in rows
+        ]
+
+    def delete_rule(self, rule_id: int) -> dict[str, Any]:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM automation_rules WHERE id = ?", (rule_id,))
+        return {"ok": True, "deleted_id": rule_id}
+
+    def evaluate_rules(self, metric: str, value: float) -> list[dict[str, Any]]:
+        triggered: list[dict[str, Any]] = []
+        rules = self.list_rules()
+        for rule in rules:
+            if not rule["enabled"] or rule["metric"] != metric:
+                continue
+            op = rule["operator"]
+            thr = float(rule["threshold"])
+            matched = (
+                (op == ">" and value > thr)
+                or (op == ">=" and value >= thr)
+                or (op == "<" and value < thr)
+                or (op == "<=" and value <= thr)
+                or (op == "==" and math.isclose(value, thr, abs_tol=1e-6))
+            )
+            if matched:
+                with self._connect() as conn:
+                    conn.execute(
+                        "UPDATE automation_rules SET triggered_count = triggered_count + 1 WHERE id = ?",
+                        (rule["id"],),
+                    )
+                triggered.append(rule)
+        return triggered
+
+    # ---------------- Enterprise Dashboard Persistence ----------------
+    def save_dashboard(self, name: str, widgets: list[dict[str, Any]]) -> dict[str, Any]:
+        safe_name = name.strip() or "default"
+        now = datetime.now(UTC).isoformat()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO enterprise_dashboards(name, widgets_json, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    widgets_json = excluded.widgets_json,
+                    updated_at = excluded.updated_at
+                """,
+                (safe_name, json.dumps(widgets), now),
+            )
+        return {"ok": True, "name": safe_name, "widget_count": len(widgets), "updated_at": now}
+
+    def load_dashboard(self, name: str = "default") -> dict[str, Any]:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT widgets_json, updated_at FROM enterprise_dashboards WHERE name = ?",
+                (name,),
+            ).fetchone()
+        if not row:
+            return {"ok": True, "name": name, "widgets": None, "updated_at": None}
+        return {"ok": True, "name": name, "widgets": json.loads(row[0]), "updated_at": row[1]}
+
+
+def install_micronlink_library(workspace_root: pathlib.Path, project_path: str) -> dict[str, Any]:
+    """Copy bundled firmware/libs/MicronLink into <project_path>/lib/MicronLink for PlatformIO."""
+    src_lib = workspace_root / "firmware" / "libs" / "MicronLink"
+    if not src_lib.is_dir():
+        return {"ok": False, "error": "Bundled MicronLink library not found in firmware/libs/MicronLink."}
+    proj_dir = resolve_sandboxed_path(workspace_root, project_path)
+    if not proj_dir.is_dir():
+        return {"ok": False, "error": f"Project folder not found: {project_path}"}
+    dest_lib = resolve_sandboxed_path(proj_dir, "lib/MicronLink")
+    shutil.copytree(src_lib, dest_lib, dirs_exist_ok=True)
+    installed_files = [
+        str(p.relative_to(proj_dir)).replace("\\", "/")
+        for p in sorted(dest_lib.rglob("*"))
+        if p.is_file()
+    ]
+    return {
+        "ok": True,
+        "library": "MicronLink",
+        "version": "1.0.0",
+        "installed_path": "lib/MicronLink",
+        "files": installed_files,
+        "include_snippet": (
+            '#include <MicronLink.h>\n// Call MicronLink.begin("esp32-node", Serial); in setup()'
+        ),
+    }

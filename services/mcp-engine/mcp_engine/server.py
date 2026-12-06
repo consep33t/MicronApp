@@ -31,7 +31,7 @@ from mcp_engine.config import (
 from mcp_engine.context_manager import LocalContextManager
 from mcp_engine.iot_stack import LocalIotStack, generate_iot_db_schema
 from mcp_engine.kb import KnowledgeBase
-from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold
+from mcp_engine.lab_engine import LabStorage, generate_blynk_scaffold, install_micronlink_library
 from mcp_engine.security import RawLocalSecurityMiddleware
 from mcp_engine.serial_mux import SerialFactory, SerialMultiplexer, default_serial_factory
 
@@ -405,6 +405,10 @@ def build_mcp_server(state: EngineState) -> MCPServer:
             notes=notes,
         )
 
+    @mcp.tool()
+    def install_micronlink_lib(project_path: str) -> dict[str, Any]:
+        return install_micronlink_library(state.config.workspace_root, project_path)
+
     return mcp
 
 
@@ -462,7 +466,7 @@ def create_app(
             watchdog_task.cancel()
         await state.mux.close_all()
 
-    api = FastAPI(title="micronApp Core MCP Engine", version="1.2.0", lifespan=lifespan)
+    api = FastAPI(title="micronApp Core MCP Engine", version="2.0.0", lifespan=lifespan)
 
     @api.get("/health")
     async def health() -> dict[str, str]:
@@ -1196,6 +1200,70 @@ def create_app(
             serial_excerpt=str(body.get("serial_excerpt", "")),
             passed=bool(body.get("passed", False)),
             notes=str(body.get("notes", "")),
+        )
+
+    @api.post("/api/libs/install-micronlink")
+    async def api_install_micronlink(body: dict[str, Any]) -> dict[str, Any]:
+        project_path = str(body.get("project_path", "workspaces/esp32-selftest")).strip()
+        res = install_micronlink_library(state.config.workspace_root, project_path)
+        if res.get("ok"):
+            await state.broadcast_event(
+                {
+                    "event": "FILE_CHANGED",
+                    "rel_path": "lib/MicronLink/src/MicronLink.h",
+                    "triggered_by": "micronlink_installer",
+                }
+            )
+        return res
+
+    @api.get("/api/enterprise/rules")
+    async def api_enterprise_rules_list() -> dict[str, Any]:
+        return {"ok": True, "rules": state.lab.list_rules()}
+
+    @api.post("/api/enterprise/rules")
+    async def api_enterprise_rules_create(body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return state.lab.create_rule(
+                name=str(body.get("name", "Rule")),
+                metric=str(body.get("metric", "V0")),
+                operator=str(body.get("operator", ">")),
+                threshold=float(body.get("threshold", 0.0)),
+                action_type=str(body.get("action_type", "mqtt_publish")),
+                action_target=str(body.get("action_target", "iot/micronlink/alert")),
+                action_payload=str(body.get("action_payload", "TRIGGERED")),
+            )
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+    @api.post("/api/enterprise/rules/delete")
+    async def api_enterprise_rules_delete(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.delete_rule(int(body.get("id", 0)))
+
+    @api.post("/api/enterprise/rules/evaluate")
+    async def api_enterprise_rules_evaluate(body: dict[str, Any]) -> dict[str, Any]:
+        metric = str(body.get("metric", "")).strip()
+        value = float(body.get("value", 0.0))
+        triggered = state.lab.evaluate_rules(metric=metric, value=value)
+        for rule in triggered:
+            if rule["action_type"] == "mqtt_publish":
+                await state.iot.publish(
+                    topic=rule["action_target"],
+                    payload=rule["action_payload"],
+                    broadcast=state.broadcast_event,
+                )
+            elif rule["action_type"] == "serial_cmd" and rule["action_target"]:
+                await state.mux.send_serial_command(rule["action_target"], rule["action_payload"], True)
+        return {"ok": True, "metric": metric, "value": value, "triggered": triggered}
+
+    @api.get("/api/enterprise/dashboard")
+    async def api_enterprise_dashboard_load(name: str = "default") -> dict[str, Any]:
+        return state.lab.load_dashboard(name=name)
+
+    @api.post("/api/enterprise/dashboard")
+    async def api_enterprise_dashboard_save(body: dict[str, Any]) -> dict[str, Any]:
+        return state.lab.save_dashboard(
+            name=str(body.get("name", "default")),
+            widgets=list(body.get("widgets", [])),
         )
 
     @api.websocket("/ws/events")

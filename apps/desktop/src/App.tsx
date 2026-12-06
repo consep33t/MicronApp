@@ -5,16 +5,18 @@ import { AgentTerminalPanel } from './components/AgentTerminalPanel';
 import { BoardPinoutSvg } from './components/BoardPinoutSvg';
 import { BoardProjectManager } from './components/BoardProjectManager';
 import { CalibrationExperimentLab } from './components/CalibrationExperimentLab';
+import { EnterpriseController } from './components/EnterpriseController';
 import { IotStackStudio } from './components/IotStackStudio';
 import { LibraryManager } from './components/LibraryManager';
 import { SerialMonitor } from './components/SerialMonitor';
 import { SerialPlotter } from './components/SerialPlotter';
 import { TelemetryPanel } from './components/TelemetryPanel';
+import { TopologyCanvas } from './components/TopologyCanvas';
 import { WiringAssistant } from './components/WiringAssistant';
 import { useEngineSocket } from './hooks/useEngineSocket';
 import type { BoardPinMeta, ChipDetectInfo, ConnectedDevice } from './types';
 
-type ConsoleTab = 'serial' | 'plotter' | 'build' | 'mqtt' | 'lab' | 'agent';
+type ConsoleTab = 'serial' | 'plotter' | 'build' | 'mqtt' | 'topology' | 'enterprise' | 'lab' | 'agent';
 type SidebarTab = 'explorer' | 'libraries' | 'boards' | 'wiring';
 
 const STANDARD_BAUDRATES = [
@@ -79,6 +81,8 @@ export function App() {
   const [pins, setPins] = useState<Record<string, BoardPinMeta>>({});
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ConsoleTab>('serial');
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
 
   const sessionToken = new URLSearchParams(window.location.search).get('token') ?? '';
   const wsUrl = sessionToken
@@ -232,6 +236,19 @@ export function App() {
       // ignore storage errors
     }
   }, [layout]);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        setCmdOpen((prev) => !prev);
+      } else if (ev.key === 'Escape') {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   function startHorizontalResize(side: 'left' | 'right', startX: number) {
     const initWidth = side === 'left' ? layout.leftWidth : layout.rightWidth;
@@ -689,6 +706,20 @@ export function App() {
               </button>
               <button
                 type="button"
+                className={activeTab === 'topology' ? 'tab-active' : ''}
+                onClick={() => setActiveTab('topology')}
+              >
+                Live Topology
+              </button>
+              <button
+                type="button"
+                className={activeTab === 'enterprise' ? 'tab-active' : ''}
+                onClick={() => setActiveTab('enterprise')}
+              >
+                MicronLink Enterprise
+              </button>
+              <button
+                type="button"
                 className={activeTab === 'lab' ? 'tab-active' : ''}
                 onClick={() => setActiveTab('lab')}
               >
@@ -702,6 +733,9 @@ export function App() {
                 AI Chat & Terminal
               </button>
               <div style={{ flex: 1 }} />
+              <button type="button" title="Quick Command Palette (Ctrl+K)" onClick={() => setCmdOpen(true)}>
+                Ctrl+K
+              </button>
               <button
                 type="button"
                 onClick={() => setLayout((p) => ({ ...p, consoleExpanded: !p.consoleExpanded }))}
@@ -758,6 +792,40 @@ export function App() {
               />
             )}
 
+            {activeTab === 'topology' && (
+              <TopologyCanvas
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activeBoardId={activeBoardId}
+                activePort={activePort}
+                devices={devices}
+                telemetry={telemetry}
+                serialLines={serialLines.map((s) => s.line)}
+                mqttCount={mqttMessages.length}
+                onSendSerial={(port, payload) =>
+                  sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
+                }
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
+            )}
+
+            {activeTab === 'enterprise' && (
+              <EnterpriseController
+                apiBase={API_BASE}
+                sessionToken={sessionToken}
+                projectPath={projectPath}
+                activePort={activePort}
+                devices={devices}
+                telemetry={telemetry}
+                serialLines={serialLines.map((s) => s.line)}
+                onSendSerial={(port, payload) =>
+                  sendCommand({ action: 'SERIAL_SEND', port, payload, append_newline: true })
+                }
+                onFilesUpdated={() => void loadProjectFiles()}
+              />
+            )}
+
             {activeTab === 'lab' && (
               <CalibrationExperimentLab
                 apiBase={API_BASE}
@@ -810,6 +878,49 @@ export function App() {
           </>
         )}
       </div>
+
+      {cmdOpen && (
+        <div className="cmd-palette-backdrop" role="dialog" aria-label="Command Palette" onClick={() => setCmdOpen(false)}>
+          <div className="cmd-palette-box" onClick={(e) => e.stopPropagation()}>
+            <input
+              className="text-input"
+              style={{ width: '100%' }}
+              autoFocus
+              value={cmdQuery}
+              onChange={(e) => setCmdQuery(e.target.value)}
+              placeholder="Jump to panel (Topology, Enterprise, Blynk, Calibration, Serial, AI Chat)..."
+            />
+            <div className="cmd-palette-list">
+              {[
+                { label: 'Live Topology & Pin Data Flow', run: () => setActiveTab('topology') },
+                { label: 'MicronLink Enterprise Controller', run: () => setActiveTab('enterprise') },
+                { label: 'IoT & DB Studio (MQTT / Blynk / SQLite)', run: () => setActiveTab('mqtt') },
+                { label: 'Calibration & AI Trial-Error Lab', run: () => setActiveTab('lab') },
+                { label: 'AI Chat & Terminal', run: () => setActiveTab('agent') },
+                { label: 'Serial Monitor', run: () => setActiveTab('serial') },
+                { label: 'Serial Plotter', run: () => setActiveTab('plotter') },
+                { label: 'Wiring Assistant (SVG Schematic)', run: () => setSidebarTab('wiring') },
+                { label: 'Board & Project Manager', run: () => setSidebarTab('boards') },
+                { label: 'Library Manager', run: () => setSidebarTab('libraries') },
+              ]
+                .filter((c) => c.label.toLowerCase().includes(cmdQuery.toLowerCase()))
+                .map((c) => (
+                  <button
+                    key={c.label}
+                    className="cmd-item"
+                    onClick={() => {
+                      c.run();
+                      setCmdOpen(false);
+                      setCmdQuery('');
+                    }}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
